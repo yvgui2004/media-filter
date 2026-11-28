@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.2] — 2026-11-28
+
+Bug-fix release: the batch dialog updates its fields in place instead of
+rebuilding the page, and the controls that did not respond now work.
+
 ### Fixed
 
 - Picking an option on the compress page no longer rebuilds the whole form,
