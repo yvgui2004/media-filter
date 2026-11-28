@@ -512,6 +512,7 @@
   "batch.folder_hint": "所有输出文件都放进这个文件夹",
   "batch.overwrite_hint": "覆盖会先写临时文件，成功后才替换；源文件仍不会被写入。",
   "batch.advanced": "高级选项",
+  "batch.adv_summary_remux": "音频、字幕、失败策略",
   "batch.adv_summary": "音频、字幕、编码器预设、失败策略",
   "batch.adv_summary_custom": "失败策略",
   "batch.audio": "音频",

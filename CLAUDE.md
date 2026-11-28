@@ -11,6 +11,7 @@
 git status --short
 ```
 
+- 界面/交互改动：先读 `docs/UI_SPEC.md`（仓库内唯一 UI 契约），改完把新增组件、尺寸、颜色、落位补回规范。
 - 用户可见文案改动：`src/mediafilter/i18n/locales/zh.json` 和 `en.json` 必须同时改。
 - 提交信息不要加 `Co-Authored-By` / `Generated with`。
 - 不要为了追新数字去改历史发布说明（`docs/releases/v0.1.1.md`、`v0.2.0.md`）；
@@ -21,7 +22,7 @@ git status --short
 
 | 你改了什么 | 必须检查/更新 | 顺手检查 | 验证 |
 |---|---|---|---|
-| 界面、交互、功能行为 | `README.md` 功能列表 + How to use；`使用文档.md` 对应章节；`docs/index.html` 首屏/功能卡/规格行/meta+og；`docs/screenshots/*.png` + `demo.gif` | `packaging/build.py` 的 `readme_text()`；`CHANGELOG.md`；新版本 `docs/releases/vX.Y.Z.md` | 截图/GIF 脚本；`tools/build_doc_pdf.py` |
+| 界面、交互、功能行为 | `docs/UI_SPEC.md`（新组件/尺寸/颜色/落位必须回写）；`README.md` 功能列表 + How to use；`使用文档.md` 对应章节；`docs/index.html` 首屏/功能卡/规格行/meta+og；`docs/screenshots/*.png` + `demo.gif` | `packaging/build.py` 的 `readme_text()`；`CHANGELOG.md`；新版本 `docs/releases/vX.Y.Z.md` | 截图/GIF 脚本；`tools/build_doc_pdf.py` |
 | 新增/删除内置标签 | `core/vocabulary.py`；`core/tagger.py`；`tests/test_vocabulary.py`；`tests/test_tagger.py`；README 的“本地 8 类 / 云端 26 类”（中英）；`docs/index.html` 标签卡；`使用文档.md` 标签章节；i18n `tag.*` | `.interface-design/settings.md`（本地设计文档，git 忽略） | pytest；手动看本地/云端标签边界 |
 | 更换本地模型 | `.github/workflows/release.yml` 的 `MODEL_URL` / `MODEL_SHA256`；`THIRD_PARTY_NOTICES.md`；README 模型说明；`packaging/build.py` 的模型说明；新版本发布说明 | `docs/index.html` 的 8/26 文案；`使用文档.md` 本地识别章节 | 用真实视频跑一轮本地识别 |
 | 批量处理/编码器/容器 | `core/batch.py`；`core/batch_exec.py`；`tests/test_batch.py`；`tests/test_batch_exec.py`；README 编码器表和批量处理章节；`docs/index.html` Batch 卡片；`使用文档.md` 批量处理 + 故障排查 | `packaging/build.py` 功能列表 | pytest；真实 FFmpeg 跑一次输出 |

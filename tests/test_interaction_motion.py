@@ -7,11 +7,13 @@ from pathlib import Path
 import pytest
 from PySide6.QtCore import QEvent, QPointF, Qt
 from PySide6.QtGui import QMouseEvent
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from mediafilter.config import Config
 from mediafilter.core.models import FileRecord
 from mediafilter.i18n import Translator
+from mediafilter.ui.empty_state import FilmStrip
 from mediafilter.ui.main_window import MainWindow
 from mediafilter.ui.select_field import SelectField
 from mediafilter.ui.tokens import LIGHT
@@ -214,6 +216,39 @@ def test_second_click_on_select_field_arrow_retracts(qt_app):
     _press(field)                  # replayed press from the closing click
     assert field._popup is None
     assert field._suppress_open is False
+
+
+def test_clicking_a_select_option_picks_it(qt_app):
+    assert qt_app is not None
+    field = SelectField("格式")
+    field.addItems(["全部", "MP4", "MKV"])
+    field.open_popup()
+    assert field._popup is not None
+    menu = field._popup._list
+    assert menu is not None
+    target = menu.item(2)
+    QTest.mouseClick(
+        menu.viewport(), Qt.MouseButton.LeftButton,
+        pos=menu.visualItemRect(target).center(),
+    )
+    assert field.currentText() == "MKV"
+    assert field._popup is None
+
+
+def test_film_strip_frames_keep_clear_of_the_widget_edge(qt_app):
+    # The first-paint opacity pixmap rounds down at 125%/150% scaling; any
+    # frame border touching the widget edge loses its outer row.
+    assert qt_app is not None
+    film = FilmStrip()
+    try:
+        for index in range(5):
+            rect = film._frame_rect(index)
+            assert rect.top() >= 1
+            assert rect.left() >= 1
+            assert rect.bottom() <= film.height() - 1
+            assert rect.right() <= film.width() - 1
+    finally:
+        film.deleteLater()
 
 
 def test_second_click_on_mode_caret_retracts(qt_app):

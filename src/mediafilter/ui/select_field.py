@@ -13,6 +13,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from shiboken6 import isValid
+
 from PySide6.QtCore import (
     QEvent, QModelIndex, QPersistentModelIndex, QPoint, QPointF, QRectF,
     QSize, Qt, QTimer, Signal,
@@ -210,6 +212,10 @@ class _MenuList(QListWidget):
                 QSize(10, GROUP_HEIGHT if entry.group else ROW_HEIGHT)
             )
             self.addItem(item)
+        # Keyboard Enter emits `chosen` directly; mouse clicks need this.
+        # Without it a single click only moved the highlight, so every
+        # SelectField (container, output, filters) appeared unresponsive.
+        self.itemClicked.connect(self._pick)
         row = current if self._selectable(current) else self._first_selectable()
         if row >= 0:
             self.setCurrentRow(row)
@@ -519,8 +525,11 @@ class _MenuPopup(QWidget):
             self._grid.setFocus(Qt.FocusReason.PopupFocusReason)
 
     def _pick(self, index: int) -> None:
-        self.selected.emit(index)
+        # Close first. The value signal rebuilds the batch form, which drops
+        # the field that owns this popup; closing afterwards used to touch a
+        # popup that was already being torn down and crashed Qt natively.
         self.close()
+        self.selected.emit(index)
 
     def hideEvent(self, event) -> None:
         self.closed.emit()
@@ -828,6 +837,9 @@ class SelectField(QWidget):
             return
         super().keyPressEvent(event)
 
+    def is_popup_open(self) -> bool:
+        return self._popup is not None
+
     def open_popup(self) -> None:
         if self._popup is not None or not self._items or not self.isEnabled():
             return
@@ -849,12 +861,18 @@ class SelectField(QWidget):
 
     def _choose(self, index: int) -> None:
         self.setCurrentIndex(index)
+        # The value signal may rebuild the form and delete this field before
+        # the call returns (batch dialog rebuilds on every select change).
+        if not isValid(self):
+            return
         if self._opened_by_mouse:
             self.clearFocus()
         else:
             self.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def _popup_closed(self) -> None:
+        if not isValid(self):
+            return
         self._suppress_open = True
         self._suppress_timer.start()
         popup = self._popup

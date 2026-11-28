@@ -360,3 +360,36 @@ def test_b4_compact_density_is_scoped_to_regular_settings(qt_app, tr):
         assert first._mode_cards.cards["local"].minimumHeight() == 112
     finally:
         first.close()
+
+
+def test_builtin_tag_groups_keep_their_natural_height(qt_app, tr):
+    """The stretched panel used to spread spare height between tag rows."""
+    dlg = _dialog(qt_app, tr, Config())
+    dlg.resize(1035, 656)
+    dlg.show()
+    qt_app.processEvents()
+    stack = dlg._stack
+    assert stack is not None
+    stack.setCurrentWidget(dlg._pages["tags"])
+    qt_app.processEvents()
+    try:
+        layout = dlg._tags_panel.layout()
+        assert layout is not None
+        rows = 0
+        for index in range(layout.count()):
+            item = layout.itemAt(index)
+            assert item is not None
+            row = item.layout()
+            if row is None:
+                continue
+            cell = row.itemAt(1)
+            assert cell is not None
+            holder = cell.widget()
+            assert holder is not None
+            rows += 1
+            assert row.geometry().height() == holder.heightForWidth(
+                holder.width()
+            )
+        assert rows >= 5
+    finally:
+        dlg.close()

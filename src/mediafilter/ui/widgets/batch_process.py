@@ -154,9 +154,75 @@ class _Dot(QLabel):
     def __init__(self, color: str, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setFixedSize(6, 6)
+        self.set_color(color)
+
+    def set_color(self, color: str) -> None:
         self.setStyleSheet(
             f"background: {_css(color)}; border-radius: 3px; border: none;"
         )
+
+
+class _StreamStrip(QFrame):
+    """Three stream-effect columns that update in place.
+
+    Rebuilding the strip on every audio/subtitle pick repainted the whole
+    fast-convert form and made it flicker; the cells are fixed, only the
+    value text and dot colour change.
+    """
+
+    def __init__(self, keys: tuple[str, str, str], video: str,
+                 tokens: dict[str, str], parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("BatchStreamStrip")
+        self._tokens = tokens
+        self._cells: list[tuple[_Dot, QLabel]] = []
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(0)
+        for index, key in enumerate(keys):
+            if index:
+                line = QFrame()
+                line.setFixedWidth(1)
+                line.setStyleSheet(
+                    f"background: {_css(tokens['line'])}; border: none;"
+                )
+                row.addWidget(line)
+            cell = QWidget()
+            cell_layout = QVBoxLayout(cell)
+            cell_layout.setContentsMargins(11, 8, 11, 9)
+            cell_layout.setSpacing(2)
+            key_label = QLabel(key)
+            key_label.setObjectName("BatchStreamKey")
+            _set_font(key_label, 9, QFont.Weight.DemiBold, 0.6)
+            value_row = QHBoxLayout()
+            value_row.setContentsMargins(0, 0, 0, 0)
+            value_row.setSpacing(5)
+            dot = _Dot(tokens["ink_3"])
+            value_row.addWidget(dot, 0, Qt.AlignmentFlag.AlignVCenter)
+            value_label = QLabel(video if index == 0 else "")
+            value_label.setObjectName("BatchStreamValue")
+            value_row.addWidget(value_label, 1)
+            cell_layout.addWidget(key_label)
+            cell_layout.addLayout(value_row)
+            row.addWidget(cell, 1)
+            self._cells.append((dot, value_label))
+
+    def set_values(self, values: tuple[str, str, str],
+                   kinds: tuple[str, str, str]) -> None:
+        for (dot, label), value, kind in zip(self._cells, values, kinds):
+            colors = {
+                "keep": self._tokens["green"],
+                "conv": self._tokens["accent"],
+                "warn": self._tokens["amber"],
+            }
+            dot.set_color(colors.get(kind, self._tokens["ink_3"]))
+            label.setText(value)
+            if kind == "warn":
+                label.setStyleSheet(
+                    f"color: {_css(self._tokens['amber'])}; background: transparent;"
+                )
+            else:
+                label.setStyleSheet("")
 
 
 class _HintRow(QWidget):
@@ -165,27 +231,39 @@ class _HintRow(QWidget):
     def __init__(self, text: str, tokens: dict[str, str], kind: str = "ok",
                  parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        dot_color = {
-            "ok": tokens["green"],
-            "warn": tokens["amber"],
-            "bad": tokens["red"],
-            "neutral": tokens["ink_3"],
-        }.get(kind, tokens["green"])
+        self._tokens = tokens
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
-        dot = _Dot(dot_color)
-        layout.addWidget(dot, 0, Qt.AlignmentFlag.AlignTop)
+        self._dot = _Dot(tokens["green"])
+        layout.addWidget(self._dot, 0, Qt.AlignmentFlag.AlignTop)
         label = QLabel(text)
         label.setWordWrap(True)
         label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
         _set_font(label, 10)
         self._label = label
-        label.setStyleSheet(
-            f"color: {_css(tokens['amber'] if kind == 'warn' else tokens['red'] if kind == 'bad' else tokens['ink_3'])};"
+        layout.addWidget(label, 1)
+        self.set_state(text, kind)
+
+    def set_state(self, text: str, kind: str = "ok") -> None:
+        dot_color = {
+            "ok": self._tokens["green"],
+            "warn": self._tokens["amber"],
+            "bad": self._tokens["red"],
+            "neutral": self._tokens["ink_3"],
+        }.get(kind, self._tokens["green"])
+        text_color = {
+            "warn": self._tokens["amber"],
+            "bad": self._tokens["red"],
+        }.get(kind, self._tokens["ink_3"])
+        self._dot.setStyleSheet(
+            f"background: {_css(dot_color)}; border-radius: 3px; border: none;"
+        )
+        self._label.setText(text)
+        self._label.setStyleSheet(
+            f"color: {_css(text_color)};"
             " font-size: 10px; font-weight: 400; background: transparent; border: none;"
         )
-        layout.addWidget(label, 1)
 
     def _line_height(self) -> int:
         metrics = QFontMetrics(self._label.font())
@@ -331,6 +409,11 @@ class _AdvChevron(QWidget):
         self._tokens = tokens
         self._open = open_
         self.setFixedSize(10, 10)
+
+    def set_open(self, open_: bool) -> None:
+        if open_ != self._open:
+            self._open = open_
+            self.update()
 
     def paintEvent(self, event) -> None:
         p = QPainter(self)
@@ -704,6 +787,7 @@ _STYLE = Template("""
 #BatchTaskDesc { color: $ink_3; font-size: 11px; font-weight: 400; }
 
 #BatchFormScroll, #BatchFormScroll > QWidget > QWidget { background: transparent; border: none; }
+#BatchRailScroll, #BatchRailScroll > QWidget > QWidget { background: transparent; border: none; }
 #BatchFormCard {
     background: $surface; border: 1px solid $line; border-radius: 12px;
 }
@@ -838,6 +922,16 @@ class BatchProcessDialog(AppDialog):
         self._refreshing = False
         self._closing = False
         self._quality_label: QLabel | None = None
+        self._quality_segment: _QualitySegment | None = None
+        self._container_label: QLabel | None = None
+        self._encoder_note: _HintRow | None = None
+        self._adv_footer: QWidget | None = None
+        self._adv_panel: QWidget | None = None
+        self._fallback_line: _CheckLine | None = None
+        self._compat_hint: _HintRow | None = None
+        self._stream_strip_widget: _StreamStrip | None = None
+        self._folder_block: QWidget | None = None
+        self._overwrite_hint: QWidget | None = None
         self._current_index = 0
         self._bottom_hook: tuple | None = None
         self._timer: QTimer | None = None
@@ -845,10 +939,17 @@ class BatchProcessDialog(AppDialog):
         self._preview_timer.setSingleShot(True)
         self._preview_timer.setInterval(160)
         self._preview_timer.timeout.connect(self._refresh_summary)
+        self._pending_focus: str | None = None
+        self._rebuild_timer = QTimer(self)
+        self._rebuild_timer.setSingleShot(True)
+        self._rebuild_timer.timeout.connect(self._run_pending_rebuild)
 
         self.setObjectName("BatchDialog")
         self.setWindowTitle(self._tr("batch.title"))
-        self.setFixedSize(960, 760)
+        # Fit the screen instead of pinning 960x760: on a 1366x768 laptop or
+        # at 125% scaling the old fixed size ran under the taskbar.
+        self.setMinimumSize(820, 576)
+        self._fit_to_screen()
         self.setStyleSheet(_qss(self._tokens))
 
         self._build_ui()
@@ -859,6 +960,18 @@ class BatchProcessDialog(AppDialog):
     # ------------------------------------------------------------------
     # construction
     # ------------------------------------------------------------------
+
+    def _fit_to_screen(self) -> None:
+        """Keep the dialog inside the work area; the form scrolls if needed."""
+        parent = self.parentWidget()
+        screen = parent.screen() if parent is not None else QGuiApplication.primaryScreen()
+        if screen is None:
+            self.resize(960, 760)
+            return
+        available = screen.availableGeometry()
+        width = min(960, max(820, available.width() - 48))
+        height = min(760, max(576, available.height() - 48))
+        self.resize(width, height)
 
     def _build_ui(self) -> None:
         root = QVBoxLayout(self)
@@ -964,14 +1077,22 @@ class BatchProcessDialog(AppDialog):
         layout.addWidget(self._form_scroll, 1)
 
         rail = QWidget()
-        rail.setFixedWidth(236)
         rail_layout = QVBoxLayout(rail)
         rail_layout.setContentsMargins(0, 0, 0, 0)
         rail_layout.setSpacing(10)
         rail_layout.addWidget(self._build_task_rail())
         rail_layout.addWidget(self._build_check_rail())
         rail_layout.addStretch(1)
-        layout.addWidget(rail)
+        rail_scroll = QScrollArea()
+        rail_scroll.setObjectName("BatchRailScroll")
+        rail_scroll.setWidgetResizable(True)
+        rail_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        rail_scroll.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
+        rail_scroll.setFixedWidth(236)
+        rail_scroll.setWidget(rail)
+        layout.addWidget(rail_scroll)
         self._rail = rail
         return body
 
@@ -1251,6 +1372,14 @@ class BatchProcessDialog(AppDialog):
             item = layout.takeAt(0)
             if item is None:
                 continue
+            child = item.layout()
+            if child is not None:
+                # Compress and custom add a QGridLayout directly; its fields
+                # are not widgets of this layout, so they must be cleared too
+                # or they stay visible under the next task's form.
+                self._clear_layout(child)
+                child.deleteLater()
+                continue
             widget = item.widget()
             if widget is not None:
                 widget.setParent(None)
@@ -1280,13 +1409,8 @@ class BatchProcessDialog(AppDialog):
             layout.addWidget(self._hint(hint))
         return box
 
-    def _select(self, key: str, choices: list[tuple], current: str,
-                min_width: int = 196) -> SelectField:
-        field = SelectField()
-        field.set_tokens(self._tokens)
-        field.set_accessible_label(key)
-        field.set_popup_min_width(min_width)
-        field.blockSignals(True)
+    def _populate_select(self, field: SelectField, choices: list[tuple],
+                         current: str) -> None:
         for choice in choices:
             if len(choice) == 1:          # ("group",)
                 field.addGroup(choice[0])
@@ -1298,6 +1422,15 @@ class BatchProcessDialog(AppDialog):
         index = field.findData(current)
         if index >= 0:
             field.setCurrentIndex(index)
+
+    def _select(self, key: str, choices: list[tuple], current: str,
+                min_width: int = 196) -> SelectField:
+        field = SelectField()
+        field.set_tokens(self._tokens)
+        field.set_accessible_label(key)
+        field.set_popup_min_width(min_width)
+        field.blockSignals(True)
+        self._populate_select(field, choices, current)
         field.blockSignals(False)
         field.currentIndexChanged.connect(
             lambda _i, f=field, k=key: self._on_select(k, f.currentData())
@@ -1322,6 +1455,16 @@ class BatchProcessDialog(AppDialog):
         try:
             self._fields = {}
             self._quality_label = None
+            self._quality_segment = None
+            self._container_label = None
+            self._encoder_note = None
+            self._adv_footer = None
+            self._adv_panel = None
+            self._fallback_line = None
+            self._compat_hint = None
+            self._stream_strip_widget = None
+            self._folder_block = None
+            self._overwrite_hint = None
             self._clear_layout(self._form_layout)
             self._clamp_settings()
 
@@ -1345,7 +1488,10 @@ class BatchProcessDialog(AppDialog):
                 self._build_remux_form()
             else:
                 self._build_custom_form()
-            self._build_advanced()
+            panel = self._build_advanced()
+            if panel is not None:
+                self._adv_panel = panel
+                self._form_layout.addWidget(panel)
             self._form_layout.addStretch(1)
         finally:
             self._refreshing = False
@@ -1353,54 +1499,62 @@ class BatchProcessDialog(AppDialog):
         self._form_scroll.verticalScrollBar().setValue(scroll_value)
         if focus and focus in self._fields:
             widget = self._fields[focus]
-            QTimer.singleShot(0, widget.setFocus)
+
+            def _focus_and_reveal() -> None:
+                widget.setFocus()
+                self._form_scroll.ensureWidgetVisible(widget, 0, 24)
+
+            QTimer.singleShot(0, _focus_and_reveal)
 
     def _build_compress_form(self) -> None:
         choices = self._encoder_choices()
         encoder = self._select("encoder", choices, self._settings.encoder, 300)
         self._form_layout.addWidget(self._field_block(self._tr("batch.encoder"), encoder))
         note_kind, note_text = self._task_note()
-        self._form_layout.addWidget(_HintRow(
-            note_text, self._tokens, note_kind,
-        ))
+        self._encoder_note = _HintRow(note_text, self._tokens, note_kind)
+        self._form_layout.addWidget(self._encoder_note)
 
         grid = QGridLayout()
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setHorizontalSpacing(12)
-        grid.setVerticalSpacing(11)
+        grid.setVerticalSpacing(5)
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1)
 
-        quality_box = QWidget()
-        quality_layout = QVBoxLayout(quality_box)
-        quality_layout.setContentsMargins(0, 0, 0, 0)
-        quality_layout.setSpacing(5)
-        label_row = QHBoxLayout()
-        label_row.setContentsMargins(0, 0, 0, 0)
-        label_row.setSpacing(8)
-        label_row.addWidget(self._field_label(self._tr("batch.quality")))
+        label_row = QWidget()
+        label_row_layout = QHBoxLayout(label_row)
+        label_row_layout.setContentsMargins(0, 0, 0, 0)
+        label_row_layout.setSpacing(8)
+        label_row_layout.addWidget(self._field_label(self._tr("batch.quality")))
         self._quality_label = QLabel(self._quality_text())
         _set_font(self._quality_label, 10, QFont.Weight.DemiBold)
         self._quality_label.setStyleSheet(
             f"color: {_css(self._tokens['accent'])}; background: transparent;"
         )
-        label_row.addWidget(self._quality_label)
-        label_row.addStretch(1)
-        quality_layout.addLayout(label_row)
+        label_row_layout.addWidget(self._quality_label)
+        label_row_layout.addStretch(1)
+        # Labels and controls share explicit grid rows, so the container field
+        # cannot drift from the quality segment when font metrics differ.
+        grid.addWidget(label_row, 0, 0, Qt.AlignmentFlag.AlignBottom)
+        self._container_label = self._field_label(self._tr("batch.container"))
+        grid.addWidget(
+            self._container_label, 0, 1, Qt.AlignmentFlag.AlignBottom,
+        )
+
         segment = _QualitySegment(self._settings.quality, self._tokens)
         segment.set_labels({
             key: self._tr(f"batch.quality_{key}")
             for key in batch.QUALITY_TIERS
         })
         segment.changed.connect(self._on_quality)
-        quality_layout.addWidget(segment)
-        quality_layout.addWidget(self._hint(self._tr("batch.quality_hint")))
-        grid.addWidget(quality_box, 0, 0)
+        self._quality_segment = segment
+        grid.addWidget(segment, 1, 0)
 
         container = self._select(
             "container", self._container_choices(), self._settings.container, 220,
         )
-        grid.addWidget(self._field_block(self._tr("batch.container"), container), 0, 1)
+        grid.addWidget(container, 1, 1)
+        grid.addWidget(self._hint(self._tr("batch.quality_hint")), 2, 0)
         self._form_layout.addLayout(grid)
         self._form_layout.addWidget(self._output_row())
         self._form_layout.addWidget(self._advanced_footer())
@@ -1411,7 +1565,9 @@ class BatchProcessDialog(AppDialog):
         )
         self._form_layout.addWidget(self._field_block(self._tr("batch.container"), container))
         kind, text = self._compat_note()
-        self._form_layout.addWidget(_HintRow(text, self._tokens, kind))
+        hint = _HintRow(text, self._tokens, kind)
+        self._compat_hint = hint
+        self._form_layout.addWidget(hint)
         self._form_layout.addWidget(self._stream_strip())
         self._form_layout.addWidget(self._output_row())
         self._form_layout.addWidget(self._advanced_footer())
@@ -1501,41 +1657,41 @@ class BatchProcessDialog(AppDialog):
         layout.setSpacing(11)
         layout.addWidget(row)
 
-        if self._settings.output == "custom":
-            folder_row = QWidget()
-            folder_layout = QHBoxLayout(folder_row)
-            folder_layout.setContentsMargins(0, 0, 0, 0)
-            folder_layout.setSpacing(7)
-            folder = self._line_edit("folder", self._settings.folder,
-                                      self._tr("batch.folder_placeholder"))
-            folder_layout.addWidget(folder, 1)
-            choose = QPushButton(self._tr("batch.choose"))
-            choose.setObjectName("BatchGhostSmall")
-            choose.setFixedHeight(34)
-            choose.setCursor(Qt.CursorShape.PointingHandCursor)
-            choose.clicked.connect(self._choose_folder)
-            folder_layout.addWidget(choose)
-            block = QWidget()
-            block_layout = QVBoxLayout(block)
-            block_layout.setContentsMargins(0, 0, 0, 0)
-            block_layout.setSpacing(5)
-            block_layout.addWidget(self._field_label(self._tr("batch.folder")))
-            block_layout.addWidget(folder_row)
-            block_layout.addWidget(self._hint(self._tr("batch.folder_hint")))
-            layout.addWidget(block)
+        # Built once and toggled, so changing output/conflict never rebuilds
+        # the form (which made every label flash).
+        folder_row = QWidget()
+        folder_layout = QHBoxLayout(folder_row)
+        folder_layout.setContentsMargins(0, 0, 0, 0)
+        folder_layout.setSpacing(7)
+        folder = self._line_edit("folder", self._settings.folder,
+                                  self._tr("batch.folder_placeholder"))
+        folder_layout.addWidget(folder, 1)
+        choose = QPushButton(self._tr("batch.choose"))
+        choose.setObjectName("BatchGhostSmall")
+        choose.setFixedHeight(34)
+        choose.setCursor(Qt.CursorShape.PointingHandCursor)
+        choose.clicked.connect(self._choose_folder)
+        folder_layout.addWidget(choose)
+        block = QWidget()
+        block_layout = QVBoxLayout(block)
+        block_layout.setContentsMargins(0, 0, 0, 0)
+        block_layout.setSpacing(5)
+        block_layout.addWidget(self._field_label(self._tr("batch.folder")))
+        block_layout.addWidget(folder_row)
+        block_layout.addWidget(self._hint(self._tr("batch.folder_hint")))
+        block.setVisible(self._settings.output == "custom")
+        layout.addWidget(block)
+        self._folder_block = block
 
-        if self._settings.conflict == "overwrite":
-            layout.addWidget(_HintRow(
-                self._tr("batch.overwrite_hint"), self._tokens, "warn",
-            ))
+        overwrite_hint = _HintRow(
+            self._tr("batch.overwrite_hint"), self._tokens, "warn",
+        )
+        overwrite_hint.setVisible(self._settings.conflict == "overwrite")
+        layout.addWidget(overwrite_hint)
+        self._overwrite_hint = overwrite_hint
         return box
 
-    def _stream_strip(self) -> QWidget:
-        strip = QFrame()
-        strip.setObjectName("BatchStreamStrip")
-        row = QHBoxLayout(strip)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(0)
+    def _stream_state(self) -> tuple[tuple[str, str, str], tuple[str, str, str]]:
         ext = self._settings.container
         if ext == batch.ORIGINAL:
             ext = "mp4"
@@ -1554,47 +1710,29 @@ class BatchProcessDialog(AppDialog):
         audio_kind = {
             "smart": "", "copy": "keep", "aac": "conv", "remove": "warn",
         }.get(self._settings.audio, "")
+        values = (self._tr("batch.stream_copy"), audio, sub_text)
+        kinds = ("keep", audio_kind, sub_kind)
+        return values, kinds
 
-        columns = (
-            (self._tr("batch.stream_video"), self._tr("batch.stream_copy"), "keep"),
-            (self._tr("batch.stream_audio"), audio, audio_kind),
-            (self._tr("batch.stream_subs"), sub_text, sub_kind),
+    def _stream_strip(self) -> _StreamStrip:
+        keys = (
+            self._tr("batch.stream_video"),
+            self._tr("batch.stream_audio"),
+            self._tr("batch.stream_subs"),
         )
-        for index, (key, value, kind) in enumerate(columns):
-            if index:
-                line = QFrame()
-                line.setFixedWidth(1)
-                line.setStyleSheet(
-                    f"background: {_css(self._tokens['line'])}; border: none;"
-                )
-                row.addWidget(line)
-            cell = QWidget()
-            cell_layout = QVBoxLayout(cell)
-            cell_layout.setContentsMargins(11, 8, 11, 9)
-            cell_layout.setSpacing(2)
-            key_label = QLabel(key)
-            key_label.setObjectName("BatchStreamKey")
-            _set_font(key_label, 9, QFont.Weight.DemiBold, 0.6)
-            value_row = QHBoxLayout()
-            value_row.setContentsMargins(0, 0, 0, 0)
-            value_row.setSpacing(5)
-            color = {
-                "keep": self._tokens["green"],
-                "conv": self._tokens["accent"],
-                "warn": self._tokens["amber"],
-            }.get(kind, self._tokens["ink_3"])
-            value_row.addWidget(_Dot(color), 0, Qt.AlignmentFlag.AlignVCenter)
-            value_label = QLabel(value)
-            value_label.setObjectName("BatchStreamValue")
-            if kind == "warn":
-                value_label.setStyleSheet(
-                    f"color: {_css(self._tokens['amber'])}; background: transparent;"
-                )
-            value_row.addWidget(value_label, 1)
-            cell_layout.addWidget(key_label)
-            cell_layout.addLayout(value_row)
-            row.addWidget(cell, 1)
+        values, kinds = self._stream_state()
+        strip = _StreamStrip(keys, values[0], self._tokens)
+        strip.set_values(values, kinds)
+        self._stream_strip_widget = strip
         return strip
+
+    def _sync_remux_dependents(self) -> None:
+        if self._compat_hint is not None:
+            kind, text = self._compat_note()
+            self._compat_hint.set_state(text, kind)
+        if self._stream_strip_widget is not None:
+            values, kinds = self._stream_state()
+            self._stream_strip_widget.set_values(values, kinds)
 
     def _advanced_footer(self) -> QWidget:
         box = QWidget()
@@ -1629,10 +1767,12 @@ class BatchProcessDialog(AppDialog):
         )
         head_row.addWidget(self._adv_chevron)
         head_row.addWidget(text)
-        summary_key = (
-            "batch.adv_summary_custom"
-            if self._settings.task == "custom" else "batch.adv_summary"
-        )
+        if self._settings.task == "custom":
+            summary_key = "batch.adv_summary_custom"
+        elif self._settings.task == "remux":
+            summary_key = "batch.adv_summary_remux"
+        else:
+            summary_key = "batch.adv_summary"
         self._adv_summary = QLabel(self._tr(summary_key))
         self._adv_summary.setObjectName("BatchAdvSummary")
         self._adv_summary.setVisible(not self._settings.advanced)
@@ -1648,11 +1788,12 @@ class BatchProcessDialog(AppDialog):
         toggle_row.addWidget(wrapper)
         layout.addWidget(toggle)
         self._adv_toggle = toggle
+        self._adv_footer = box
         return box
 
-    def _build_advanced(self) -> None:
+    def _build_advanced(self) -> QWidget | None:
         if not self._settings.advanced:
-            return
+            return None
         panel = QWidget()
         grid = QGridLayout(panel)
         grid.setContentsMargins(0, 2, 0, 1)
@@ -1706,11 +1847,15 @@ class BatchProcessDialog(AppDialog):
         grid.addWidget(self._field_block(self._tr("batch.failure"), failure), row, 0)
         row += 1
 
-        if self._settings.task != "custom":
+        # CPU fallback only applies when a hardware encoder may be selected.
+        # Fast convert copies the video stream, so there is no encoder to
+        # fall back from; showing a disabled row there read as a broken tick.
+        if self._settings.task == "compress":
             fallback_enabled = spec.hardware
             fallback = _CheckLine(self._tr("batch.fallback"),
                                   self._settings.fallback and fallback_enabled,
                                   self._tokens, enabled=fallback_enabled)
+            self._fallback_line = fallback
             if not fallback_enabled:
                 fallback.check.setChecked(False)
             fallback.check.toggled.connect(
@@ -1718,6 +1863,8 @@ class BatchProcessDialog(AppDialog):
             )
             grid.addWidget(fallback, row, 0, 1, 2)
             row += 1
+
+        if self._settings.task != "custom":
             metadata = _CheckLine(self._tr("batch.metadata"),
                                   self._settings.metadata, self._tokens)
             metadata.check.toggled.connect(
@@ -1733,7 +1880,7 @@ class BatchProcessDialog(AppDialog):
             grid.addWidget(note, row, 0, 1, 2)
             row += 1
 
-        self._form_layout.addWidget(panel)
+        return panel
 
     # ------------------------------------------------------------------
     # choices & labels
@@ -1919,6 +2066,131 @@ class BatchProcessDialog(AppDialog):
         self._refresh_all(rebuild=True)
         QTimer.singleShot(0, self._scroll_to_top)
 
+    def _has_open_popup(self) -> bool:
+        return any(
+            isinstance(field, SelectField) and field.is_popup_open()
+            for field in self._fields.values()
+        )
+
+    def _refresh_after_pick(self, focus: str | None = None) -> None:
+        # The dropdown's click is still unwinding inside its popup when the
+        # value signal fires. Rebuilding now deletes the field that owns the
+        # popup mid-event, which crashed Qt natively when switching container.
+        # Coalesce the request and run it after the click has fully unwound.
+        self._pending_focus = focus
+        if not self._rebuild_timer.isActive():
+            self._rebuild_timer.start(0)
+
+    def _run_pending_rebuild(self) -> None:
+        if self._closing:
+            return
+        if self._has_open_popup():
+            # An encoder probe can finish while a menu is open; never rebuild
+            # the field that owns it. Try again once the menu closes.
+            self._rebuild_timer.start(150)
+            return
+        focus, self._pending_focus = self._pending_focus, None
+        self._refresh_all(rebuild=True, focus=focus)
+
+    def _sync_encoder_dependents(self) -> None:
+        if self._encoder_note is not None:
+            kind, text = self._task_note()
+            self._encoder_note.set_state(text, kind)
+        if self._quality_label is not None:
+            self._quality_label.setText(self._quality_text())
+        if self._quality_segment is not None:
+            self._quality_segment.set_value(self._settings.quality)
+        self._refill_container()
+        self._refill_audio()
+        if self._adv_panel is not None:
+            self._refresh_advanced_panel()
+
+    def _refill_container(self) -> None:
+        field = self._fields.get("container")
+        if not isinstance(field, SelectField):
+            return
+        field.blockSignals(True)
+        field.clear()
+        self._populate_select(
+            field, self._container_choices(), self._settings.container,
+        )
+        field.blockSignals(False)
+
+    def _refill_audio(self) -> None:
+        field = self._fields.get("audio")
+        if not isinstance(field, SelectField):
+            return
+        field.blockSignals(True)
+        field.clear()
+        self._populate_select(
+            field, self._audio_choices(), self._settings.audio,
+        )
+        field.blockSignals(False)
+
+    def _refresh_advanced_panel(self) -> None:
+        # The expanded panel keeps the same structure for every encoder (the
+        # compress page never switches task here), so update its fields in
+        # place. Removing and rebuilding it would clamp the scroll bar and
+        # make the panel visibly blink.
+        if self._adv_panel is None:
+            return
+        spec = batch.encoder(self._resolved_encoder())
+
+        editor = self._fields.get("quality_value")
+        if isinstance(editor, QLineEdit):
+            try:
+                value = batch.quality_value(
+                    spec.key, self._settings.quality,
+                    self._settings.custom_quality or None,
+                )
+            except ValueError:
+                index = (batch.QUALITY_TIERS.index(self._settings.quality)
+                         if self._settings.quality in batch.QUALITY_TIERS else 1)
+                value = spec.tiers[index]
+            editor.blockSignals(True)
+            editor.setText(str(value))
+            editor.blockSignals(False)
+
+        preset = self._fields.get("encoder_preset")
+        if isinstance(preset, SelectField):
+            current = self._settings.encoder_preset or spec.preset
+            if current not in spec.presets:
+                current = spec.preset
+                self._settings.encoder_preset = ""
+            preset.blockSignals(True)
+            preset.clear()
+            self._populate_select(
+                preset, [(item, item) for item in spec.presets], current,
+            )
+            preset.blockSignals(False)
+
+        line = self._fallback_line
+        if line is not None:
+            enabled = spec.hardware
+            line.setEnabled(enabled)
+            line.check.setEnabled(enabled)
+            line.check.blockSignals(True)
+            line.check.setChecked(self._settings.fallback if enabled else False)
+            line.check.blockSignals(False)
+            line.setProperty("dim", not enabled)
+            line.style().unpolish(line)
+            line.style().polish(line)
+
+    def _reveal_field(self, key: str) -> None:
+        widget = self._fields.get(key)
+        if widget is None:
+            return
+
+        def reveal() -> None:
+            try:
+                widget.setFocus(Qt.FocusReason.OtherFocusReason)
+                self._form_scroll.ensureWidgetVisible(widget, 0, 24)
+            except RuntimeError:
+                # A rebuild replaced the field before this ran.
+                return
+
+        QTimer.singleShot(0, reveal)
+
     def _on_select(self, key: str, value) -> None:
         if value is None:
             return
@@ -1927,15 +2199,25 @@ class BatchProcessDialog(AppDialog):
             self._settings.encoder_preset = ""
             self._settings.custom_quality = ""
             self._clamp_container()
-            self._refresh_all(rebuild=True, focus="encoder")
+            self._sync_encoder_dependents()
+            self._refresh_summary()
         elif key == "container":
             self._settings.container = str(value)
-            if self._settings.audio == "aac" and self._settings.container != "webm":
-                pass
-            self._refresh_all(rebuild=True, focus="container")
+            # The AAC option is labelled Opus inside WebM, and the remux
+            # compatibility note/stream strip depend on the container.
+            # Update both in place; a rebuild made the page flicker.
+            self._refill_audio()
+            self._sync_remux_dependents()
+            self._refresh_summary()
         elif key == "output":
             self._settings.output = str(value)
-            self._refresh_all(rebuild=True, focus="output")
+            # Picking "custom" reveals the target-folder field below the fold;
+            # put the cursor there so the next step is obvious.
+            if self._folder_block is not None:
+                self._folder_block.setVisible(self._settings.output == "custom")
+            self._refresh_summary()
+            self._reveal_field("folder" if self._settings.output == "custom"
+                               else "output")
         elif key == "target_ext":
             self._settings.target_ext = str(value)
             self._refresh_summary()
@@ -1952,19 +2234,19 @@ class BatchProcessDialog(AppDialog):
             self._refresh_summary()
         elif key == "audio":
             self._settings.audio = str(value)
-            if self._settings.task == "remux":
-                self._refresh_all(rebuild=True, focus="audio")
-            else:
-                self._refresh_summary()
+            self._sync_remux_dependents()
+            self._refresh_summary()
         elif key == "subtitle":
             self._settings.subtitle = str(value)
-            if self._settings.task == "remux":
-                self._refresh_all(rebuild=True, focus="subtitle")
-            else:
-                self._refresh_summary()
+            self._sync_remux_dependents()
+            self._refresh_summary()
         elif key == "conflict":
             self._settings.conflict = str(value)
-            self._refresh_all(rebuild=True, focus="conflict")
+            if self._overwrite_hint is not None:
+                self._overwrite_hint.setVisible(
+                    self._settings.conflict == "overwrite"
+                )
+            self._refresh_summary()
         elif key == "failure":
             self._settings.failure = str(value)
         elif key == "encoder_preset":
@@ -2019,9 +2301,49 @@ class BatchProcessDialog(AppDialog):
 
     def _toggle_advanced(self) -> None:
         self._settings.advanced = not self._settings.advanced
-        self._refresh_all(rebuild=True)
         if self._settings.advanced:
-            QTimer.singleShot(0, self._scroll_to_bottom)
+            self._show_advanced()
+        else:
+            self._hide_advanced()
+        self._adv_chevron.set_open(self._settings.advanced)
+        self._adv_summary.setVisible(not self._settings.advanced)
+
+    def _show_advanced(self) -> None:
+        if self._adv_panel is not None:
+            return
+        panel = self._build_advanced()
+        if panel is None or self._adv_footer is None:
+            return
+        self._adv_panel = panel
+        index = self._form_layout.indexOf(self._adv_footer)
+        if index < 0:
+            index = self._form_layout.count() - 1
+        self._form_layout.insertWidget(index + 1, panel)
+        # The new panel has no height until the layout runs; if we scroll
+        # before that, it is still "visible" at the old position and ends up
+        # below the fold once it grows (compress page). Lay it out first.
+        self._form_layout.activate()
+
+        def reveal_panel() -> None:
+            try:
+                self._form_scroll.ensureWidgetVisible(panel, 0, 12)
+            except RuntimeError:
+                return
+
+        QTimer.singleShot(0, reveal_panel)
+
+    def _hide_advanced(self) -> None:
+        panel = self._adv_panel
+        if panel is None:
+            return
+        self._adv_panel = None
+        self._fallback_line = None
+        for key, widget in list(self._fields.items()):
+            if widget is panel or panel.isAncestorOf(widget):
+                del self._fields[key]
+        self._form_layout.removeWidget(panel)
+        panel.setParent(None)
+        panel.deleteLater()
 
     def _scroll_to_top(self) -> None:
         self._cancel_bottom_hook()
@@ -2432,12 +2754,19 @@ class BatchProcessDialog(AppDialog):
         if (self._settings.encoder != "auto"
                 and not self._is_available(self._settings.encoder)):
             self._settings.encoder = "auto"
-        focus = QApplication.focusWidget()
-        if isinstance(focus, (QLineEdit, QTextEdit)):
-            # Do not rebuild under the user's cursor mid-keystroke.
+        if self._settings.task != "compress":
+            # Only the compress page lists encoders; probing finishing must
+            # not rebuild (and flash) the fast-convert/custom form.
             self._refresh_summary()
+            return
+        focus = QApplication.focusWidget()
+        if isinstance(focus, (QLineEdit, QTextEdit)) or self._has_open_popup():
+            # Do not rebuild under the user's cursor or an open dropdown.
+            self._refresh_summary()
+            if self._has_open_popup():
+                self._refresh_after_pick()
         else:
-            self._refresh_all(rebuild=True)
+            self._refresh_after_pick()
 
     def _set_view(self, view: str) -> None:
         self._view = view
@@ -2447,6 +2776,11 @@ class BatchProcessDialog(AppDialog):
         self._form_scroll.setEnabled(not locked)
         self._task_effect.setOpacity(0.62 if locked else 1.0)
         self._form_effect.setOpacity(0.62 if locked else 1.0)
+        # In config view the effect is pointless at opacity 1.0 and forces the
+        # whole form through an offscreen pixmap on every repaint, which makes
+        # a rebuilt form flash. Keep it only for the locked running/result view.
+        self._task_effect.setEnabled(locked)
+        self._form_effect.setEnabled(locked)
         if view == "config":
             self._stack.setCurrentIndex(0)
         elif view == "running":

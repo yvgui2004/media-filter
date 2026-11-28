@@ -512,6 +512,7 @@
   "batch.folder_hint": "All outputs go into this one folder",
   "batch.overwrite_hint": "Overwrite writes a temp file first and replaces only on success; sources are still protected.",
   "batch.advanced": "Advanced",
+  "batch.adv_summary_remux": "Audio, subtitles, failure policy",
   "batch.adv_summary": "Audio, subtitles, encoder preset, failure policy",
   "batch.adv_summary_custom": "Failure policy",
   "batch.audio": "Audio",

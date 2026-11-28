@@ -156,8 +156,12 @@ class FileRecordModel(QAbstractTableModel):
                 return f"{tip}\n{rec.error}" if rec.error else tip
             if rec.error and col in (self.COL_DURATION, self.COL_BITRATE):
                 return rec.error
-            if col == self.COL_TAGS and rec.ai_error:
-                return rec.ai_error
+            if col == self.COL_TAGS:
+                if rec.ai_error:
+                    return rec.ai_error
+                if rec.tags:
+                    # The delegate may collapse the overflow into "+N".
+                    return " · ".join(rec.tags)
 
         if role == Qt.ForegroundRole and rec.error:
             return QColor("#e0533f")  # readable red on both light and dark rows

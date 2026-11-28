@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import datetime
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen, QPolygonF
+from PySide6.QtGui import QFont, QFontMetrics, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QStyle, QStyledItemDelegate
 
-from ..core.formats import format_duration, format_size
+from ..core.formats import format_bitrate, format_duration, format_size
 from .table_model import RECORD_ROLE, FileRecordModel
 from .tokens import parse_color
 
@@ -179,7 +180,7 @@ class RecordDelegate(QStyledItemDelegate):
             painter.setPen(QPen(c["accent"], 1.5))
             painter.setBrush(c["accent"])
             painter.drawRoundedRect(box, 4, 4)
-            painter.setPen(QPen(QColor("#FFFFFF"), 2.2, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            painter.setPen(QPen(c["on_accent"], 2.2, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
             painter.drawPolyline(QPolygonF([
                 QPointF(box.left() + 4, box.center().y()),
                 QPointF(box.left() + 7, box.center().y() + 3),
@@ -190,10 +191,15 @@ class RecordDelegate(QStyledItemDelegate):
             painter.setBrush(c["surface"])
             painter.drawRoundedRect(box, 4, 4)
 
+    @staticmethod
+    def _bitrate_text(bitrate: int) -> str:
+        """Same unit rule as the model/tooltip: 2.60 Mbps, 128 kbps, —."""
+        return format_bitrate(bitrate) or "—"
+
     def _paint_bitrate(self, painter: QPainter, rect, rec) -> None:
         c = self._colors
         color = c["red"] if rec.error else c["ink_2"]
-        text = f"{rec.bitrate / 1_000_000:.1f}" if rec.bitrate > 0 else "—"
+        text = self._bitrate_text(rec.bitrate)
         self._paint_text(
             painter, rect.adjusted(6, 0, -10, 0), text, self._fonts["small"], color,
             Qt.AlignRight | Qt.AlignVCenter,
@@ -209,6 +215,40 @@ class RecordDelegate(QStyledItemDelegate):
         painter.setBrush(c["canvas"])
         painter.drawRoundedRect(box, 4, 4)
         painter.setFont(self._fonts["badge"])
+        painter.setPen(c["ink_2"])
+        painter.drawText(box, Qt.AlignCenter, text)
+
+    @staticmethod
+    def _tag_plan(tags: list[str], width_of: Callable[[str], int],
+                  available: int, gap: int = 5) -> tuple[int, int]:
+        """Return (visible, hidden) chip counts; reserve room for a +N chip.
+
+        The old code stopped at the first chip that did not fit, which hid
+        tags with no hint that more existed. When the list overflows we keep
+        the longest prefix that still leaves room for "+N".
+        """
+        if not tags:
+            return 0, 0
+        widths = [width_of(tag) for tag in tags]
+        if sum(widths) + gap * (len(widths) - 1) <= available:
+            return len(tags), 0
+        for visible in range(len(tags) - 1, -1, -1):
+            hidden = len(tags) - visible
+            used = sum(widths[:visible])
+            if visible:
+                used += gap * visible
+            if used + width_of(f"+{hidden}") <= available:
+                return visible, hidden
+        return 0, len(tags)
+
+    def _paint_tag_chip(self, painter: QPainter, x: float, width: float,
+                        text: str) -> None:
+        c = self._colors
+        box = QRectF(x, 0, width, 19)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(c["sunken"])
+        painter.drawRoundedRect(box, 4, 4)
+        painter.setFont(self._fonts["tag"])
         painter.setPen(c["ink_2"])
         painter.drawText(box, Qt.AlignCenter, text)
 
@@ -228,20 +268,23 @@ class RecordDelegate(QStyledItemDelegate):
             return
 
         fm = QFontMetrics(self._fonts["tag"])
+
+        def width_of(tag: str) -> int:
+            return fm.horizontalAdvance(tag) + 14
+
         x = rect.left() + 10
         right = rect.right() - 8
-        for tag in rec.tags:
-            width = fm.horizontalAdvance(tag) + 14
-            if x + width > right:
-                break
-            box = QRectF(x, rect.center().y() - 9.5, width, 19)
-            painter.setPen(Qt.NoPen)
-            painter.setBrush(c["sunken"])
-            painter.drawRoundedRect(box, 4, 4)
-            painter.setFont(self._fonts["tag"])
-            painter.setPen(c["ink_2"])
-            painter.drawText(box, Qt.AlignCenter, tag)
+        visible, hidden = self._tag_plan(rec.tags, width_of, right - x)
+        painter.save()
+        painter.translate(0, rect.center().y() - 9.5)
+        for tag in rec.tags[:visible]:
+            width = width_of(tag)
+            self._paint_tag_chip(painter, x, width, tag)
             x += width + 5
+        if hidden:
+            width = width_of(f"+{hidden}")
+            self._paint_tag_chip(painter, x, width, f"+{hidden}")
+        painter.restore()
 
     @staticmethod
     def _short_mtime(timestamp: float) -> str:

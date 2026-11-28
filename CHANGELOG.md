@@ -6,6 +6,61 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Picking an option on the compress page no longer rebuilds the whole form,
+  which made every label flash on each change. The encoder, target container,
+  output location and overwrite policy now update their dependent fields in
+  place; the expanded advanced panel updates its own fields when the encoder
+  changes, stays open, and keeps the scroll position. Switching containers
+  also relabels the AAC row to Opus inside WebM.
+- 高级选项 now expands below its row in the current scroll view, the way the
+  fast-convert page does, instead of opening as a separate dialog. The panel is
+  laid out before it is revealed and scrolled into view.
+- Fast convert no longer flashes the whole form when picking a container,
+  audio policy or subtitle policy. The compatibility note and the three-cell
+  stream strip are fixed widgets that update their text and dot colour in
+  place; the encoder probe also no longer rebuilds non-compress pages when it
+  finishes.
+- Switching from compress to fast convert no longer leaves a stray white
+  box under the stream strip. The compress form puts its quality/container
+  row in a `QGridLayout` added directly to the form; the old cleanup only
+  detached direct widgets, so those fields stayed parented and kept painting
+  beneath the next task. Clearing now recurses into nested layouts.
+- Fast convert's advanced panel no longer shows the hardware CPU-fallback
+  tick. That task copies the video stream and never picks an encoder, so the
+  setting could not apply; the greyed-out tick read as a control that would
+  not respond. The row remains in compress, where a hardware encoder exists.
+- The empty state's five-frame mark keeps its top and bottom borders on the
+  first paint at scaled displays. The frame border is now inset 1.5px inside
+  the widget; at 125%/150% scaling Qt's opacity-effect pixmap rounds the
+  widget's fractional device height down, so an edge-touching 1px stroke still
+  lost its outer row until the next full repaint.
+- Picking a new value in the batch dialog no longer rebuilds the form inside
+  the dropdown's own click event. The rebuild deletes the field that owns the
+  popup, and choosing MKV crashed Qt natively (access violation in
+  Qt6Widgets). The rebuild now runs after the popup has closed, waits while any
+  menu is still open (an encoder probe can finish mid-menu), and is coalesced
+  so one pick triggers one rebuild.
+- The bitrate column now shows its unit (`2.60 Mbps`, `128 kbps`) instead of a
+  bare number that read `0.1` for a 128 kbps audio file. Tag chips that do not
+  fit collapse into a `+N` chip, with the full list in the tooltip.
+- The batch dialog no longer pins itself to 960×760; it clamps to the screen's
+  work area, the form and summary rail scroll when space is short, and the
+  target-container field is top-aligned with the quality row.
+- The compress task's quality segment and target-container dropdown now share
+  one grid row instead of two independently top-aligned blocks, so the label
+  and option bar stay aligned when font metrics or display scaling differ.
+- Choosing the custom output folder now reveals and focuses the target-folder
+  field, so the path is visible without scrolling for it.
+- Every dropdown option is now clickable. Mouse clicks moved the highlight but
+  never emitted the choice (only keyboard Enter did), so the batch dialog's
+  container list appeared stuck on MP4 and the custom output folder could not
+  be selected at all. A rebuilt form also no longer touches the deleted field
+  after the value signal returns.
+- The settings tag page no longer spreads spare height between tag groups,
+  which left several blank rows in the built-in tag list.
+
 ## [0.2.1] — 2026-11-21
 
 Interaction and popover polish.

@@ -18,6 +18,15 @@ from .tokens import parse_color
 
 
 class FilmStrip(QWidget):
+    FRAME_W = 34
+    FRAME_H = 46
+    GAP = 5
+    # Keep the 1px border at least 1.5 logical pixels inside the widget. At
+    # 125%/150% scaling the opacity-effect pass renders into a pixmap whose
+    # fractional device height is rounded down; a border at the edge loses
+    # its top/bottom row until the next full repaint.
+    INSET = 1.5
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setFixedSize(190, 46)
@@ -28,14 +37,21 @@ class FilmStrip(QWidget):
         self._tokens = tokens
         self.update()
 
+    def _frame_rect(self, index: int) -> QRectF:
+        x = index * (self.FRAME_W + self.GAP)
+        return QRectF(
+            x + self.INSET,
+            self.INSET,
+            self.FRAME_W - self.INSET * 2,
+            self.FRAME_H - self.INSET * 2,
+        )
+
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing, True)
         c = {key: parse_color(value) for key, value in self._tokens.items()}
-        frame_w, frame_h, gap = 34, 46, 5
         for i in range(5):
-            x = i * (frame_w + gap)
-            rect = QRectF(x, 0, frame_w, frame_h)
+            rect = self._frame_rect(i)
             active = i == 2
             p.setPen(QPen(c["accent"] if active else c["line_strong"], 1))
             p.setBrush(c["accent_soft"] if active else c["canvas"])

@@ -708,6 +708,10 @@ class BuiltinTagsPanel(QWidget):
 
         self.note = note_label(tr("settings.tags_note"))
         layout.addWidget(self.note)
+        # The panel is stretched to fill the page; without a trailing stretch
+        # QVBoxLayout hands the spare height to the rows, which opens blank
+        # gaps between the tag groups.
+        layout.addStretch(1)
 
         self._all_btn.clicked.connect(lambda: self.set_all(True))
         self._none_btn.clicked.connect(lambda: self.set_all(False))
