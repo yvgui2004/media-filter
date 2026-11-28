@@ -4,7 +4,7 @@
   "homepage": "https://github.com/yvgui2004/media-filter",
   "license": "MIT",
   "url": "https://github.com/yvgui2004/media-filter/releases/download/v0.2.2/MediaFilter-0.2.2-win64.zip",
-  "hash": "d49a0587629eaba042368d392f42012473c38b1e91f1e1415c6e4e89a955b3b5",
+  "hash": "5ff198d736f1cddea6d2149d20787a3c7d5a664855e868ae626ae06c9d8c7cce",
   "extract_dir": "MediaFilter-0.2.2-win64",
   "bin": "MediaFilter.exe",
   "shortcuts": [
