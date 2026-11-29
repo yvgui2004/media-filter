@@ -154,13 +154,8 @@ class ModeCard(QAbstractButton):
 
         top = QHBoxLayout()
         top.setSpacing(_scaled(7) if compact else 7)
-        # The settings page (compact cards) drops the radio dot: the accent
-        # border already marks the selection, and the title now starts at the
-        # card's left padding. The first-run cards keep the dot.
-        self.dot: RadioDot | None = None
-        if not compact:
-            self.dot = RadioDot(tokens, 14)
-            top.addWidget(self.dot)
+        # Both card sizes drop the radio dot: the accent border already marks
+        # the selection, and the title starts at the card's left padding.
         self.title = _label(mode_text(tr, mode), "ModeTitle")
         top.addWidget(self.title)
         top.addStretch(1)
@@ -202,8 +197,6 @@ class ModeCard(QAbstractButton):
             super().nextCheckState()
 
     def _sync(self) -> None:
-        if self.dot is not None:
-            self.dot.set_checked(self.isChecked())
         if self.isChecked():
             size = _scaled(10) if self._compact else 11
             self.foot.setStyleSheet(

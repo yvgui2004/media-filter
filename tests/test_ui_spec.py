@@ -12,6 +12,9 @@ import re
 from pathlib import Path
 
 import pytest
+from PySide6.QtGui import QColor
+
+from mediafilter.ui.tokens import DARK, LIGHT, parse_color
 
 ROOT = Path(__file__).parents[1]
 UI = ROOT / "src" / "mediafilter" / "ui"
@@ -132,3 +135,63 @@ def test_dialogs_are_not_pinned_to_a_large_fixed_size():
 @pytest.mark.parametrize("name", ["tokens.py", "theme.py", "icons.py"])
 def test_style_sources_exist(name):
     assert (UI / name).is_file()
+
+
+TEXT_TOKENS = ("ink", "ink_2", "ink_3", "accent", "amber", "red", "green")
+SOFT_PAIRS = (
+    ("accent", "accent_soft"),
+    ("amber", "amber_soft"),
+    ("red", "red_soft"),
+)
+
+
+def _luminance(color: QColor) -> float:
+    def channel(value: float) -> float:
+        return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+
+    return (
+        0.2126 * channel(color.redF())
+        + 0.7152 * channel(color.greenF())
+        + 0.0722 * channel(color.blueF())
+    )
+
+
+def _contrast(fg: QColor, bg: QColor) -> float:
+    light, dark = sorted((_luminance(fg), _luminance(bg)), reverse=True)
+    return (light + 0.05) / (dark + 0.05)
+
+
+def _over(fg: QColor, bg: QColor) -> QColor:
+    alpha = fg.alphaF()
+    return QColor(
+        round(fg.red() * alpha + bg.red() * (1 - alpha)),
+        round(fg.green() * alpha + bg.green() * (1 - alpha)),
+        round(fg.blue() * alpha + bg.blue() * (1 - alpha)),
+    )
+
+
+def test_text_tokens_meet_contrast_on_their_backgrounds():
+    """§2.2: body text ≥ 4.5:1 on canvas/surface/sunken/header and the soft tints."""
+    failures = []
+    for name, tokens in (("light", LIGHT), ("dark", DARK)):
+        surfaces = {
+            key: parse_color(tokens[key])
+            for key in ("canvas", "surface", "sunken", "header")
+        }
+        for fg_name in TEXT_TOKENS:
+            fg = parse_color(tokens[fg_name])
+            for bg_name, bg in surfaces.items():
+                value = _contrast(fg, bg)
+                if value < 4.5:
+                    failures.append(f"{name}: {fg_name} on {bg_name} = {value:.2f}")
+        on_accent = parse_color(tokens["on_accent"])
+        accent = parse_color(tokens["accent"])
+        value = _contrast(on_accent, accent)
+        if value < 4.5:
+            failures.append(f"{name}: on_accent on accent = {value:.2f}")
+        for fg_name, soft_name in SOFT_PAIRS:
+            soft = _over(parse_color(tokens[soft_name]), surfaces["surface"])
+            value = _contrast(parse_color(tokens[fg_name]), soft)
+            if value < 4.5:
+                failures.append(f"{name}: {fg_name} on {soft_name} = {value:.2f}")
+    assert not failures, "\n".join(failures)

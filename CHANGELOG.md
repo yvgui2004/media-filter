@@ -10,11 +10,22 @@ All notable changes to this project are documented here. The format follows
 
 - UI guardrail tests (`tests/test_ui_spec.py`) scan the UI sources for bare Qt
   controls, colour literals, sub-10px QSS sizes, off-scale font weights and
-  large fixed dialog sizes. `docs/UI_SPEC.md` is now v1.1 with no open
-  migration debt.
+  large fixed dialog sizes. A contrast check now also enforces 4.5:1 for every
+  text token on `canvas`, `surface` and the 10% soft tints. `docs/UI_SPEC.md`
+  is now v1.2 with no open migration debt.
 
 ### Changed
 
+- The light palette's `ink_3`, `accent`, `amber` and `green` are darker so every
+  text pairing on `canvas`, `surface`, `sunken`, `header` and the 10% soft tints
+  clears 4.5:1: meta text on the bars went from 4.48 to 5.03, accent text from
+  4.34 to 4.90, and warning text from 4.12 to 4.85. The brand mark's default
+  accent follows the token.
+- The first-run mode cards drop the radio dot; the accent border already marks
+  the selection, as on the settings page.
+- `docs/UI_SPEC.md` is now v1.2: it records the English minimum width (1062 vs
+  980 in Chinese), the scan-line/scrollbar radius exceptions, and corrects the
+  note about Chinese vs English text width.
 - The last colour literals in the title bar, empty state and table error text
   now come from `ui/tokens.py`; the settings page's 8–9.5px micro type is at
   least 10px (12px at the 1.15× B4 scale); every 5/7/9px corner radius was

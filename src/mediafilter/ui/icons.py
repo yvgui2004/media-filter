@@ -247,7 +247,7 @@ def _paint_brand(p: QPainter, extent: float, accent: str, on_accent: str) -> Non
 
 def brand_image(
     size: int,
-    accent: str = "#2B7CA6",
+    accent: str = "#28739B",
     on_accent: str = "#FFFFFF",
 ) -> QImage:
     """The app mark at an exact pixel size (used for the window icon)."""
@@ -260,7 +260,7 @@ def brand_image(
 
 
 def brand_icon(
-    accent: str = "#2B7CA6",
+    accent: str = "#28739B",
     on_accent: str = "#FFFFFF",
 ) -> QIcon:
     """Multi-size window icon so captions, taskbar and Alt-Tab all match
@@ -273,7 +273,7 @@ def brand_icon(
 
 def brand_pixmap(
     size: int = 22,
-    accent: str = "#2B7CA6",
+    accent: str = "#28739B",
     on_accent: str = "#FFFFFF",
 ) -> QPixmap:
     """The app mark: a rounded accent tile with a white film frame."""

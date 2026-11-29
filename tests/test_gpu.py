@@ -163,13 +163,16 @@ def test_settings_device_segment_saves_and_resets(qt_app, tr, monkeypatch):
     assert dlg._device_setting == "auto"
 
 
-def test_settings_mode_cards_have_no_radio_dot(qt_app, tr):
+def test_mode_cards_have_no_radio_dot(qt_app, tr):
     assert qt_app is not None
-    cfg = Config()
-    settings = SettingsDialog(cfg, tr, None, tokens=LIGHT, variant="settings")
+    settings = SettingsDialog(Config(), tr, None, tokens=LIGHT, variant="settings")
     assert settings._mode_cards is not None
-    assert all(card.dot is None for card in settings._mode_cards.cards.values())
+    assert all(
+        not hasattr(card, "dot") for card in settings._mode_cards.cards.values()
+    )
 
     welcome = SettingsDialog(Config(), tr, None, tokens=LIGHT, variant="first_run")
     assert welcome._mode_cards is not None
-    assert all(card.dot is not None for card in welcome._mode_cards.cards.values())
+    assert all(
+        not hasattr(card, "dot") for card in welcome._mode_cards.cards.values()
+    )
