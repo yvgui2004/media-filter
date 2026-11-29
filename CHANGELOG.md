@@ -6,6 +6,25 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- UI guardrail tests (`tests/test_ui_spec.py`) scan the UI sources for bare Qt
+  controls, colour literals, sub-10px QSS sizes, off-scale font weights and
+  large fixed dialog sizes. `docs/UI_SPEC.md` is now v1.1 with no open
+  migration debt.
+
+### Changed
+
+- The last colour literals in the title bar, empty state and table error text
+  now come from `ui/tokens.py`; the settings page's 8–9.5px micro type is at
+  least 10px (12px at the 1.15× B4 scale); every 5/7/9px corner radius was
+  normalised to the spec's scale.
+- `CheckRow` moved to `ui/widgets/controls.py` so other dialogs can reuse it,
+  and the first-run settings minimum height dropped from 620 to 560 so it fits
+  1366×768 at 125%.
+- The AI setup guide row is registered in the UI spec as the one dismissible,
+  non-permanent exception to the four-layer main window.
+
 ## [0.2.2] — 2026-11-28
 
 Bug-fix release: the batch dialog updates its fields in place instead of

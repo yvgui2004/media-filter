@@ -130,7 +130,7 @@ QToolButton[variant="icon"]:pressed { background: @line@; }
     border: none;
     border-radius: 0;
 }
-#CloseButton:hover { background: #C42B1C; }
+#CloseButton:hover { background: @red@; }
 
 QComboBox {
     background: transparent;
@@ -219,7 +219,7 @@ QMenu {
 }
 QMenu::item {
     padding: 6px 26px 6px 12px;
-    border-radius: 5px;
+    border-radius: 8px;
     color: @ink@;
 }
 QMenu::item:selected { background: @accent_soft@; }
@@ -268,15 +268,15 @@ QMessageBox QPushButton:default {
 
 /* ---------- settings: B4 tabs + summary rail ---------- */
 #SettingsHeading { font-size: 19px; font-weight: 600; color: @ink@; }
-#SettingsSub { font-size: 10.5px; color: @ink_3@; }
+#SettingsSub { font-size: 12px; color: @ink_3@; }
 #SettingsHeader { background: @canvas@; }
 #HeaderChip, #HeaderChipAccent {
-    font-size: 9.5px;
+    font-size: 10px;
     font-weight: 600;
     color: @ink_3@;
     background: @surface@;
     border: 1px solid @line_strong@;
-    border-radius: 9px;
+    border-radius: 10px;
     padding: 0 8px;
 }
 #HeaderChipAccent {
@@ -293,35 +293,35 @@ QMessageBox QPushButton:default {
 #SettingsRail { background: transparent; }
 #PaneTitle { font-size: 13px; font-weight: 600; color: @ink@; }
 #PaneLede { font-size: 10px; color: @ink_3@; }
-#ScopeNote { background: @canvas@; border: none; border-radius: 7px; }
-#ScopeText { font-size: 9.5px; color: @ink_3@; }
+#ScopeNote { background: @canvas@; border: none; border-radius: 8px; }
+#ScopeText { font-size: 10px; color: @ink_3@; }
 #FactCard {
     background: @surface@;
     border: 1px solid @line@;
-    border-radius: 7px;
+    border-radius: 8px;
 }
 #FactLabel {
-    font-size: 8px;
+    font-size: 10px;
     font-weight: 600;
     color: @ink_3@;
 }
 #FactValue { font-size: 10px; font-weight: 600; color: @ink@; }
-#FactDetail { font-size: 8.3px; color: @ink_3@; }
+#FactDetail { font-size: 10px; color: @ink_3@; }
 #RailCard {
     background: @surface@;
     border: 1px solid @line@;
     border-radius: 10px;
 }
 #RailTitle {
-    font-size: 9px;
-    font-weight: 700;
+    font-size: 10px;
+    font-weight: 600;
     color: @ink_3@;
     padding-bottom: 4px;
 }
-#RailLabel { font-size: 9px; color: @ink_3@; }
-#RailValue { font-size: 9px; font-weight: 600; color: @ink_2@; }
+#RailLabel { font-size: 10px; color: @ink_3@; }
+#RailValue { font-size: 10px; font-weight: 600; color: @ink_2@; }
 #RailNote {
-    font-size: 9px;
+    font-size: 10px;
     color: @ink_3@;
     background: @canvas@;
     border: none;
@@ -331,15 +331,15 @@ QMessageBox QPushButton:default {
 #AdvPanel {
     background: @surface@;
     border: 1px solid @line@;
-    border-radius: 9px;
+    border-radius: 10px;
 }
 QLabel#DeviceChip {
     background: @accent_soft@;
     color: @accent@;
     border: none;
-    border-radius: 5px;
+    border-radius: 6px;
     padding: 0 6px;
-    font-size: 9.5px;
+    font-size: 10px;
     font-weight: 600;
 }
 QLabel#DeviceTitle {
@@ -352,14 +352,14 @@ QLabel#DeviceHint {
     color: @ink_3@;
 }
 #PreviewChip {
-    font-size: 9.5px;
+    font-size: 10px;
     color: @ink_2@;
     background: @sunken@;
     border: none;
-    border-radius: 5px;
+    border-radius: 4px;
     padding: 0 7px;
 }
-#TagsEmpty { font-size: 9.5px; color: @ink_3@; padding: 4px 0; }
+#TagsEmpty { font-size: 10px; color: @ink_3@; padding: 4px 0; }
 #DialogFooter, #SettingsFooter { background: @surface@; }
 
 QDialog QPushButton { min-width: 84px; min-height: 34px; }
@@ -537,7 +537,7 @@ QFrame#CustomTagRow[dropTarget="true"] {
 }
 QLabel#CustomTagName { font-size: 12px; color: @ink@; background: transparent; }
 QToolButton#CustomTagRemove {
-    border: none; border-radius: 5px; background: transparent;
+    border: none; border-radius: 8px; background: transparent;
     color: @ink_3@; font-size: 14px;
 }
 QToolButton#CustomTagRemove:hover { background: @hover_strong@; color: @red@; }
@@ -591,27 +591,27 @@ QToolButton#SettingsButton[attention="true"] {
 #SettingsHeader QLabel#SettingsHeading { font-size: 22px; }
 #SettingsHeader QLabel#SettingsSub { font-size: 12px; }
 #SettingsHeader QLabel#HeaderChip, #SettingsHeader QLabel#HeaderChipAccent {
-    font-size: 11px;
+    font-size: 12px;
     padding: 0 9px;
     border-radius: 10px;
 }
 #SettingsPane { border-radius: 12px; }
 #SettingsPane QLabel#PaneTitle { font-size: 15px; }
 #SettingsPane QLabel#PaneLede { font-size: 12px; }
-#SettingsPane QLabel#ScopeText { font-size: 11px; }
+#SettingsPane QLabel#ScopeText { font-size: 12px; }
 #SettingsPane #ScopeNote { border-radius: 8px; }
 #SettingsPane #FactCard { border-radius: 8px; }
-#SettingsPane QLabel#FactLabel { font-size: 9px; }
+#SettingsPane QLabel#FactLabel { font-size: 12px; }
 #SettingsPane QLabel#FactValue { font-size: 12px; }
-#SettingsPane QLabel#FactDetail { font-size: 10px; }
+#SettingsPane QLabel#FactDetail { font-size: 12px; }
 #SettingsPane #AdvPanel { border-radius: 10px; }
 #SettingsPane QLabel#DeviceChip {
-    font-size: 9.5px;
-    border-radius: 5px;
+    font-size: 12px;
+    border-radius: 6px;
     padding: 0 6px;
 }
-#SettingsPane QLabel#DeviceTitle { font-size: 12px; }
-#SettingsPane QLabel#DeviceHint { font-size: 11px; }
+#SettingsPane QLabel#DeviceTitle { font-size: 13px; }
+#SettingsPane QLabel#DeviceHint { font-size: 13px; }
 #SettingsPane QLabel#ModeTitle { font-size: 14px; }
 #SettingsPane QLabel#ModeDesc { font-size: 12px; }
 #SettingsPane QLabel#ModeFoot { font-size: 12px; }
@@ -626,7 +626,7 @@ QToolButton#SettingsButton[attention="true"] {
     min-height: 35px;
     font-size: 14px;
     padding: 0 12px;
-    border-radius: 9px;
+    border-radius: 10px;
 }
 #SettingsPane QPushButton#TagChip {
     height: 23px;
@@ -634,7 +634,7 @@ QToolButton#SettingsButton[attention="true"] {
     font-size: 12px;
     border-radius: 6px;
 }
-#SettingsPane QLabel#TagGroupLabel { font-size: 10px; }
+#SettingsPane QLabel#TagGroupLabel { font-size: 12px; }
 #SettingsPane QLabel#TagCount { font-size: 12px; }
 #SettingsPane QPushButton#Segment {
     height: 25px;
@@ -646,15 +646,15 @@ QToolButton#SettingsButton[attention="true"] {
     font-size: 13px;
 }
 #SettingsRail QLabel#RailTitle {
-    font-size: 10px;
+    font-size: 12px;
     padding-bottom: 5px;
 }
-#SettingsRail QLabel#RailLabel { font-size: 10px; }
-#SettingsRail QLabel#RailValue { font-size: 10px; }
+#SettingsRail QLabel#RailLabel { font-size: 12px; }
+#SettingsRail QLabel#RailValue { font-size: 12px; }
 #SettingsRail QLabel#RailNote {
-    font-size: 10px;
+    font-size: 12px;
     padding: 9px;
-    border-radius: 9px;
+    border-radius: 10px;
 }
 #SettingsRail #RailCard { border-radius: 12px; }
 #SettingsFooter QPushButton { min-height: 35px; font-size: 14px; }

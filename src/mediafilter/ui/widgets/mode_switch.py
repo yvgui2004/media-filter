@@ -634,7 +634,7 @@ class _PopoverModeCard(QAbstractButton):
     def _apply_styles(self) -> None:
         t = self._tokens
         self.title.setStyleSheet(
-            f"font-size: 13px; font-weight: 650; color: {t['ink']}; "
+            f"font-size: 13px; font-weight: 600; color: {t['ink']}; "
             "background: transparent;"
         )
         self.desc.setStyleSheet(
@@ -642,7 +642,7 @@ class _PopoverModeCard(QAbstractButton):
         )
         if self.badge is not None:
             self.badge.setStyleSheet(
-                "font-size: 9px; font-weight: 650; color: %s; background: %s; "
+                "font-size: 10px; font-weight: 600; color: %s; background: %s; "
                 "border: 1px solid %s; border-radius: 8px;"
                 % (t["accent"], t["accent_soft"],
                    _mix(t["surface"], t["accent"], 0.26))
@@ -689,7 +689,7 @@ class _PopoverModeCard(QAbstractButton):
         checked = self.isChecked()
         color = self._tokens["accent"] if checked else self._tokens["ink_3"]
         self.scope.setStyleSheet(
-            f"font-size: 10px; font-weight: 650; color: {color}; "
+            f"font-size: 10px; font-weight: 600; color: {color}; "
             "background: transparent;"
         )
         self.strip.set_active(checked)
@@ -949,7 +949,7 @@ class ModePopover(QFrame):
         t = self._tokens
         self._apply_shell()
         self._head_title.setStyleSheet(
-            f"font-size: 13px; font-weight: 650; color: {t['ink']}; "
+            f"font-size: 13px; font-weight: 600; color: {t['ink']}; "
             "background: transparent;"
         )
         for label in (

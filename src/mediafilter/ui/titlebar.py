@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 )
 
 from .icons import line_icon
+from .tokens import LIGHT
 
 
 class FolderChip(QAbstractButton):
@@ -26,16 +27,8 @@ class FolderChip(QAbstractButton):
         self.setMinimumWidth(120)
         self._name = ""
         self._path = ""
-        self._icon = line_icon("folder", "#64757F", 15)
-        self._tokens = {
-            "surface": "#FFFFFF",
-            "canvas": "#F4F8FB",
-            "ink": "#14232C",
-            "ink_2": "#465A66",
-            "ink_3": "#64757F",
-            "line": "rgba(20,35,44,0.09)",
-            "line_strong": "rgba(20,35,44,0.16)",
-        }
+        self._icon = line_icon("folder", LIGHT["ink_3"], 15)
+        self._tokens = dict(LIGHT)
         self._hover = False
 
     def set_folder(self, name: str, path: str) -> None:
@@ -176,11 +169,11 @@ class TitleBar(QWidget):
         c_layout.setContentsMargins(0, 0, 0, 0)
         c_layout.setSpacing(0)
 
-        self._min_btn = _WindowButton(line_icon("minimize", "#465A66"))
-        self._max_btn = _WindowButton(line_icon("maximize", "#465A66"))
+        self._min_btn = _WindowButton(line_icon("minimize", LIGHT["ink_2"]))
+        self._max_btn = _WindowButton(line_icon("maximize", LIGHT["ink_2"]))
         self._close_btn = _WindowButton(
-            line_icon("close", "#465A66"),
-            line_icon("close", "#FFFFFF"),
+            line_icon("close", LIGHT["ink_2"]),
+            line_icon("close", LIGHT["on_accent"]),
             close=True,
         )
         for b in (self._min_btn, self._max_btn, self._close_btn):
@@ -197,9 +190,7 @@ class TitleBar(QWidget):
         self._max_text = ""
         self._restore_text = ""
         self._close_text = ""
-        self._tokens = {
-            "ink_2": "#465A66",
-        }
+        self._tokens = dict(LIGHT)
 
     # -- content ---------------------------------------------------------
 
@@ -217,7 +208,8 @@ class TitleBar(QWidget):
         self._min_btn.set_icons(line_icon("minimize", color))
         self._refresh_max_icon()
         self._close_btn.set_icons(
-            line_icon("close", color), line_icon("close", "#FFFFFF")
+            line_icon("close", color),
+            line_icon("close", tokens["on_accent"]),
         )
 
     def set_maximized(self, maximized: bool) -> None:

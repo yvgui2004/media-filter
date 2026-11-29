@@ -13,6 +13,7 @@ from PySide6.QtGui import QColor
 
 from ..core.formats import format_bitrate, format_duration, format_mtime, format_size
 from ..core.models import FileRecord
+from .tokens import LIGHT
 
 # Role used by the sort proxy so numeric/name sorting matches DisplayRole text.
 SORT_ROLE = Qt.UserRole + 1
@@ -36,9 +37,19 @@ class FileRecordModel(QAbstractTableModel):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self._tokens = LIGHT
         self._records: list[FileRecord] = []
         self._row_by_path: dict[str, int] = {}
         self._headers = ["", "Name", "Size", "Duration", "Bitrate", "Format", "Modified", "Tags"]
+
+    def set_tokens(self, tokens: dict[str, str]) -> None:
+        self._tokens = tokens
+        if self._records:
+            self.dataChanged.emit(
+                self.index(0, 0),
+                self.index(len(self._records) - 1, self.N_COLS - 1),
+                [Qt.ForegroundRole],
+            )
 
     # -- rows / columns --------------------------------------------------
 
@@ -164,7 +175,7 @@ class FileRecordModel(QAbstractTableModel):
                     return " · ".join(rec.tags)
 
         if role == Qt.ForegroundRole and rec.error:
-            return QColor("#e0533f")  # readable red on both light and dark rows
+            return QColor(self._tokens["red"])
 
         return None
 

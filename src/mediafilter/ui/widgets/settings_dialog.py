@@ -38,6 +38,7 @@ from ..dialog_base import (
 )
 from ..icons import brand_pixmap, line_icon
 from ..tokens import LIGHT, parse_color
+from .controls import CheckRow, scaled as _scaled
 from .flow_layout import FlowLayout
 from .mode_widgets import MODES, DefaultModeList, ModeCardRow, mode_text
 from .model_picker import ModelPicker
@@ -59,16 +60,6 @@ _ADVANCED_OPEN = False
 # on one line, so minimum heights stay close to the real rendering.
 _TAGS_WIDTH = 560
 _TAGS_WIDTH_COMPACT = 644
-
-# The regular B4 settings page is the 900x570 prototype enlarged by 1.15.
-# First-run keeps the original roomier metrics, so every scaled value below
-# is only used on the tabbed page.
-_SETTINGS_SCALE = 1.15
-
-
-def _scaled(value: float) -> int:
-    return int(round(value * _SETTINGS_SCALE))
-
 
 def _track_worker(worker: QThread) -> None:
     _ACTIVE_WORKERS.add(worker)
@@ -289,81 +280,6 @@ class _ProbeWorker(QThread):
 # ---------------------------------------------------------------------------
 # Small custom controls
 # ---------------------------------------------------------------------------
-
-
-class CheckRow(QAbstractButton):
-    """16px rounded checkbox + 11px label, painted to match the prototype."""
-
-    def __init__(self, text: str, tokens: dict[str, str],
-                 parent: QWidget | None = None, compact: bool = False) -> None:
-        super().__init__(parent)
-        self._tokens = tokens
-        self._text = text
-        self._box = _scaled(16) if compact else 16
-        self._text_left = _scaled(24) if compact else 24
-        self._height = _scaled(20) if compact else 20
-        self.setCheckable(True)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setFixedHeight(self._height)
-        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-        font = QFont(self.font())
-        font.setPixelSize(_scaled(10) if compact else 11)
-        self.setFont(font)
-        self.toggled.connect(lambda _checked: self.update())
-
-    def setEnabled(self, enabled: bool) -> None:  # noqa: N802 - Qt API
-        super().setEnabled(enabled)
-        self.setCursor(
-            Qt.CursorShape.PointingHandCursor
-            if enabled
-            else Qt.CursorShape.ForbiddenCursor
-        )
-        self.update()
-
-    def sizeHint(self) -> QSize:
-        metrics = QFontMetrics(self.font())
-        trailing = _scaled(4) if self._box != 16 else 4
-        return QSize(
-            self._text_left + metrics.horizontalAdvance(self._text) + trailing,
-            self._height,
-        )
-
-    def paintEvent(self, _event) -> None:
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        if not self.isEnabled():
-            painter.setOpacity(0.45)
-        tokens = self._tokens
-        box = self._box
-        k = box / 16
-        top = (self.height() - box) / 2
-        inset = 0.75 * k
-        rect = (inset, top + inset, box - 2 * inset, box - 2 * inset)
-        if self.isChecked():
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(parse_color(tokens["accent"]))
-        else:
-            painter.setPen(QPen(parse_color(tokens["line_strong"]), 1.5 * k))
-            painter.setBrush(parse_color(tokens["surface"]))
-        painter.drawRoundedRect(QRectF(*rect), 4 * k, 4 * k)
-        if self.isChecked():
-            path = QPainterPath()
-            path.moveTo(4.2 * k, top + 8.4 * k)
-            path.lineTo(6.8 * k, top + 11.0 * k)
-            path.lineTo(11.9 * k, top + 4.6 * k)
-            painter.setPen(QPen(parse_color(tokens["on_accent"]), 1.7 * k,
-                                Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
-                                Qt.PenJoinStyle.RoundJoin))
-            painter.drawPath(path)
-        painter.setPen(parse_color(tokens["ink_2"]))
-        painter.setFont(self.font())
-        painter.drawText(
-            QRectF(self._text_left, 0, self.width() - self._text_left,
-                   self.height()),
-            int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft),
-            self._text,
-        )
-        painter.end()
 
 
 class Segment(QFrame):
@@ -855,9 +771,9 @@ class SettingsDialog(AppDialog):
         self.setWindowTitle(
             tr("first_run.window_title") if self._first_run else tr("settings.title")
         )
-        self.setMinimumSize(680, 620)
+        self.setMinimumSize(680, 560)
         if not self._first_run:
-            self.setMinimumSize(_scaled(840), _scaled(540))
+            self.setMinimumSize(900, 560)
         self._size_dialog()
 
         outer = QVBoxLayout(self)
@@ -1032,7 +948,18 @@ class SettingsDialog(AppDialog):
         pane_layout.addWidget(self._stack)
         row.addWidget(pane, 1)
         row.addWidget(self._build_summary_rail(), 0)
-        outer.addWidget(main, 1)
+        # Short screens (1366x768 at 125%) must still reach the footer;
+        # the pane and rail scroll together rather than forcing the dialog
+        # taller than the work area.
+        scroll = QScrollArea()
+        scroll.setObjectName("SettingsScroll")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
+        scroll.setWidget(main)
+        outer.addWidget(scroll, 1)
 
     def _stack_page(self, spacing: int = _scaled(8)) -> tuple[QWidget, QVBoxLayout]:
         page = QWidget()
@@ -1457,7 +1384,7 @@ class SettingsDialog(AppDialog):
             width = 760
             height = int(round(width * 815 / 760))
             ceiling = int(available * 0.9)
-            floor = 620
+            floor = 560
         else:
             # Same 1200:760 proportion as the main window, at 75% scale,
             # then enlarged 1.15x: 1035x656 reads as the workspace shrunk

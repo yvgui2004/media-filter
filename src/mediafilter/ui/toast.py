@@ -54,7 +54,7 @@ class Toast(QWidget):
     def set_tokens(self, tokens: dict[str, str]) -> None:
         self._tokens = tokens
         self.setStyleSheet(
-            "QWidget#Toast { background: %s; border: 1px solid %s; border-radius: 9px; }"
+            "QWidget#Toast { background: %s; border: 1px solid %s; border-radius: 10px; }"
             % (tokens["surface"], tokens["line_strong"])
         )
         self._label.setStyleSheet(

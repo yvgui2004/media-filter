@@ -909,6 +909,7 @@ class MainWindow(QMainWindow):
         self._titlebar.set_tokens(p)
         self._folder_chip.set_tokens(p)
         self._delegate.set_tokens(p)
+        self._model.set_tokens(p)
         self._empty.set_tokens(p)
         self._empty_filter.set_tokens(p)
         self._toast.set_tokens(p)

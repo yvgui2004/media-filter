@@ -533,7 +533,7 @@ class _TaskCard(QWidget):
         _set_font(self.check, 10, QFont.Weight.Bold)
         self.check.setStyleSheet(
             f"background: {_css(tokens['accent'])}; color: {_css(tokens['on_accent'])};"
-            " border-radius: 8px; border: none; font-size: 10px; font-weight: 700;"
+            " border-radius: 8px; border: none; font-size: 10px; font-weight: 600;"
         )
         self.check.hide()
 
@@ -762,7 +762,7 @@ class BatchWorker(QThread):
 _STYLE = Template("""
 #BatchDialog { background: $canvas; }
 
-#BatchTitle { color: $ink; font-size: 22px; font-weight: 650; }
+#BatchTitle { color: $ink; font-size: 22px; font-weight: 600; }
 #BatchLede { color: $ink_3; font-size: 12px; }
 
 #BatchPill {
@@ -791,10 +791,10 @@ _STYLE = Template("""
 #BatchFormCard {
     background: $surface; border: 1px solid $line; border-radius: 12px;
 }
-#BatchPaneTitle { color: $ink; font-size: 14px; font-weight: 650; }
+#BatchPaneTitle { color: $ink; font-size: 14px; font-weight: 600; }
 #BatchPaneLede { color: $ink_3; font-size: 11px; }
 #BatchFieldLabel {
-    color: $ink_3; font-size: 10px; font-weight: 650;
+    color: $ink_3; font-size: 10px; font-weight: 600;
 }
 #BatchHint { color: $ink_3; font-size: 10px; }
 #BatchHint.warn { color: $amber; }
@@ -803,7 +803,7 @@ _STYLE = Template("""
     background: $surface; border: 1px solid $line; border-radius: 12px;
 }
 #BatchRailTitle {
-    color: $ink_3; font-size: 10px; font-weight: 700;
+    color: $ink_3; font-size: 10px; font-weight: 600;
 }
 #BatchRailKey { color: $ink_3; font-size: 11px; }
 #BatchRailValue { color: $ink_2; font-size: 11px; font-weight: 600; }
@@ -811,7 +811,7 @@ _STYLE = Template("""
 #BatchStreamStrip {
     background: $header; border: 1px solid $line; border-radius: 10px;
 }
-#BatchStreamKey { color: $ink_3; font-size: 9px; font-weight: 650; }
+#BatchStreamKey { color: $ink_3; font-size: 10px; font-weight: 600; }
 #BatchStreamValue { color: $ink_2; font-size: 11px; font-weight: 600; }
 
 #BatchAdvToggle { background: transparent; border: none; }
@@ -821,9 +821,9 @@ _STYLE = Template("""
 #BatchPreview {
     background: $surface; border: 1px solid $line; border-radius: 11px;
 }
-#BatchPreviewTitle { color: $ink_2; font-size: 11px; font-weight: 650; }
+#BatchPreviewTitle { color: $ink_2; font-size: 11px; font-weight: 600; }
 #BatchPreviewCount { color: $ink_3; font-size: 10px; }
-#BatchPreviewNote { color: $ink_3; font-size: 9px; }
+#BatchPreviewNote { color: $ink_3; font-size: 10px; }
 #BatchPreviewBody {
     background: $header; border: none; border-top: 1px solid $line;
     border-bottom: 1px solid $line; color: $ink_2;
@@ -845,7 +845,7 @@ QPushButton#BatchGhostSmall:hover { border-color: $ink_3; color: $ink; }
 #BatchProgress, #BatchSummary {
     background: $surface; border: 1px solid $line; border-radius: 11px;
 }
-#BatchProgressTitle { color: $ink; font-size: 12px; font-weight: 650; }
+#BatchProgressTitle { color: $ink; font-size: 12px; font-weight: 600; }
 #BatchProgressMeta { color: $ink_3; font-size: 10px; }
 #BatchFileName { color: $ink_2; font-size: 10px; font-weight: 600; }
 #BatchFileMeta { color: $ink_3; font-size: 10px; }
@@ -853,12 +853,12 @@ QPushButton#BatchGhostSmall:hover { border-color: $ink_3; color: $ink; }
     background: transparent; border: none; color: $ink_3;
 }
 
-#BatchSummaryTitle { color: $ink; font-size: 13px; font-weight: 650; }
+#BatchSummaryTitle { color: $ink; font-size: 13px; font-weight: 600; }
 #BatchSummarySub { color: $ink_3; font-size: 11px; }
-#BatchStatValue { color: $ink; font-size: 15px; font-weight: 650; }
-#BatchStatLabel { color: $ink_3; font-size: 9px; }
-#BatchSizeKey { color: $ink_3; font-size: 9px; font-weight: 650; }
-#BatchSizeValue { color: $ink; font-size: 14px; font-weight: 650; }
+#BatchStatValue { color: $ink; font-size: 15px; font-weight: 600; }
+#BatchStatLabel { color: $ink_3; font-size: 10px; }
+#BatchSizeKey { color: $ink_3; font-size: 10px; font-weight: 600; }
+#BatchSizeValue { color: $ink; font-size: 14px; font-weight: 600; }
 #BatchSizeDelta { color: $ink_3; font-size: 10px; font-weight: 600; }
 #BatchFailRow { color: $ink_3; font-size: 10px; }
 
@@ -2958,7 +2958,7 @@ class BatchProcessDialog(AppDialog):
         self._summary_icon.setStyleSheet(
             f"background: rgba({color_q.red()}, {color_q.green()}, {color_q.blue()}, 14%);"
             f" color: {_css(color)}; border-radius: 19px; border: none;"
-            " font-size: 17px; font-weight: 700;"
+            " font-size: 17px; font-weight: 600;"
         )
         if cancelled:
             title = self._tr("batch.summary_cancelled")

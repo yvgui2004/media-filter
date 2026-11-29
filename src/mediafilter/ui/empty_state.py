@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from .icons import line_icon
-from .tokens import parse_color
+from .tokens import LIGHT, parse_color
 
 
 class FilmStrip(QWidget):
@@ -30,8 +30,10 @@ class FilmStrip(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setFixedSize(190, 46)
-        self._tokens = {"line_strong": "rgba(20,35,44,.16)", "canvas": "#F4F8FB",
-                        "accent": "#2B7CA6", "accent_soft": "rgba(43,124,166,.08)"}
+        self._tokens = {
+            key: LIGHT[key]
+            for key in ("line_strong", "canvas", "accent", "accent_soft")
+        }
 
     def set_tokens(self, tokens: dict[str, str]) -> None:
         self._tokens = tokens
@@ -76,8 +78,7 @@ class EmptyState(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._tokens = {
-            "accent": "#2B7CA6",
-            "on_accent": "#FFFFFF",
+            key: LIGHT[key] for key in ("accent", "on_accent")
         }
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 24, 24, 24)
