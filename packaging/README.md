@@ -6,8 +6,8 @@ Pushing a version tag runs `.github/workflows/release.yml`:
 
 ```powershell
 # bump version in pyproject.toml and add the CHANGELOG section first
-git tag v0.2.2
-git push origin v0.2.2
+git tag v0.2.3
+git push origin v0.2.3
 ```
 
 The workflow checks that the tag matches `pyproject.toml`, runs pytest and
@@ -60,15 +60,15 @@ winget validate --manifest packaging\winget\yvgui2004.MediaFilter\0.1.1
 
 Current status: the first submission (`0.1.1`, new package) is open as
 [microsoft/winget-pkgs#484604](https://github.com/microsoft/winget-pkgs/pull/484604)
-and has passed validation. Submit `0.2.2` only after that PR merges — winget
+and has passed validation. Submit `0.2.3` only after that PR merges — winget
 rejects an update when the base package does not exist yet. Once merged, either
 configure `WINGET_TOKEN` before the next tag, or run the script manually:
 
 ```powershell
 $env:WINGET_TOKEN = "<classic PAT with public_repo>"
-.venv\Scripts\python.exe scripts\winget_submit.py --version 0.2.2 `
-  --url https://github.com/yvgui2004/media-filter/releases/download/v0.2.2/MediaFilter-0.2.2-win64.zip `
-  --sha256 5ff198d736f1cddea6d2149d20787a3c7d5a664855e868ae626ae06c9d8c7cce
+.venv\Scripts\python.exe scripts\winget_submit.py --version 0.2.3 `
+  --url https://github.com/yvgui2004/media-filter/releases/download/v0.2.3/MediaFilter-0.2.3-win64.zip `
+  --sha256 <sha256 of the published zip>
 ```
 
 ## Scoop

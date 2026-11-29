@@ -6,13 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.3] — 2026-11-29
+
 ### Added
 
 - UI guardrail tests (`tests/test_ui_spec.py`) scan the UI sources for bare Qt
   controls, colour literals, sub-10px QSS sizes, off-scale font weights and
   large fixed dialog sizes. A contrast check now also enforces 4.5:1 for every
-  text token on `canvas`, `surface` and the 10% soft tints. `docs/UI_SPEC.md`
-  is now v1.2 with no open migration debt.
+  text token on `canvas`, `surface`, `sunken`, `header` and the 10% soft tints.
+  `docs/UI_SPEC.md` is now v1.2 with no open migration debt.
 
 ### Changed
 
