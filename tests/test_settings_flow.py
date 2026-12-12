@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from pathlib import Path
+import time
 
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtGui import QCloseEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLabel
 
@@ -129,6 +131,100 @@ def test_frame_policy_note_and_save_follow_selection(qt_app, tr):
         assert cfg.frame_policy == "fine"
     finally:
         dlg.close()
+
+
+def test_close_waits_briefly_then_reopens_close_after_worker_finishes(
+    qt_app, tr, monkeypatch
+):
+    from mediafilter.ui.main_window import MainWindow
+
+    class StuckWorker(QObject):
+        finished = Signal()
+
+        def __init__(self):
+            super().__init__()
+            self.running = True
+            self.cancelled = False
+            self.terminated = False
+            self.wait_timeouts = []
+
+        def isRunning(self):
+            return self.running
+
+        def cancel(self):
+            self.cancelled = True
+
+        def wait(self, timeout_ms=None):
+            if timeout_ms is None:
+                raise AssertionError("an unbounded wait would hang this test")
+            self.wait_timeouts.append(timeout_ms)
+            return False
+
+        def terminate(self):
+            self.terminated = True
+
+        def finish(self):
+            self.running = False
+            self.finished.emit()
+
+    cfg = Config()
+    cfg.first_run_done = True
+    cfg.first_run_prompted = True
+    cfg.guide_dismissed = True
+    saves: list[bool] = []
+    monkeypatch.setattr(cfg, "save", lambda: saves.append(True))
+    win = MainWindow(tr.__self__, cfg)
+    worker = StuckWorker()
+    win._worker = worker
+    win._tag_worker = None
+    try:
+        event = QCloseEvent()
+        started = time.monotonic()
+        win.closeEvent(event)
+        qt_app.processEvents()
+        assert time.monotonic() - started < 1.0
+        assert not event.isAccepted()
+        assert saves == []
+        assert worker.cancelled
+        assert worker.wait_timeouts and all(
+            timeout is not None for timeout in worker.wait_timeouts
+        )
+        assert not worker.terminated
+
+        worker.finish()
+        deadline = time.monotonic() + 1.0
+        while not saves and time.monotonic() < deadline:
+            qt_app.processEvents()
+            time.sleep(0.01)
+        # The queued close runs closeEvent again; only that final, accepted
+        # close is allowed to save geometry and shut down the window.
+        assert saves == [True]
+        assert not worker.terminated
+    finally:
+        worker.running = False
+        win.close()
+
+
+def test_shutdown_active_workers_is_nonblocking(monkeypatch):
+    from mediafilter.ui.widgets import batch_process, settings_dialog
+
+    class Probe:
+        def __init__(self):
+            self.stopped = False
+
+        def stop(self):
+            self.stopped = True
+
+        def wait(self, *_args):
+            raise AssertionError("aboutToQuit must not wait for probes")
+
+    probe = Probe()
+    monkeypatch.setattr(batch_process, "_ACTIVE_PROBES", {probe})
+    monkeypatch.setattr(settings_dialog, "_ACTIVE_WORKERS", set())
+
+    settings_dialog.shutdown_active_workers()
+
+    assert probe.stopped
 
 
 def test_start_tagging_passes_the_saved_policy_to_the_worker(

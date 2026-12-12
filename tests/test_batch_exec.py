@@ -128,6 +128,49 @@ def test_skipped_jobs_are_recorded_without_running(tmp_path: Path):
     assert not job.target.exists()
 
 
+def test_number_conflict_at_publish_preserves_external_file(tmp_path: Path, monkeypatch):
+    source = tmp_path / "clip.mp4"
+    target = tmp_path / "clip_out.mp4"
+    job = _job(source, target)
+
+    def fake_run(self, command, index, hooks, finished, total, weight, duration):
+        Path(command[-1]).write_bytes(b"converted")
+        target.write_bytes(b"external")
+        return 0, False, "", None
+
+    monkeypatch.setattr(BatchExecutor, "_run_process", fake_run)
+    summary = BatchExecutor(
+        [job], BuildSpec(ffmpeg="ffmpeg"), conflict="number"
+    ).run()
+
+    assert summary.succeeded == 1
+    assert target.read_bytes() == b"external"
+    result = summary.results[0]
+    assert result.target == tmp_path / "clip_out (2).mp4"
+    assert result.target.read_bytes() == b"converted"
+
+
+def test_skip_conflict_at_publish_preserves_external_file(tmp_path: Path, monkeypatch):
+    source = tmp_path / "clip.mp4"
+    target = tmp_path / "clip_out.mp4"
+    job = _job(source, target)
+
+    def fake_run(self, command, index, hooks, finished, total, weight, duration):
+        Path(command[-1]).write_bytes(b"converted")
+        target.write_bytes(b"external")
+        return 0, False, "", None
+
+    monkeypatch.setattr(BatchExecutor, "_run_process", fake_run)
+    summary = BatchExecutor(
+        [job], BuildSpec(ffmpeg="ffmpeg"), conflict="skip"
+    ).run()
+
+    assert summary.skipped == 1
+    assert summary.succeeded == 0
+    assert target.read_bytes() == b"external"
+    assert summary.results[0].message == "exists"
+
+
 def test_cancel_terminates_the_running_process(tmp_path: Path):
     script = _write_script(tmp_path, """
         import sys, time

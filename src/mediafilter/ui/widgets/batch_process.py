@@ -2744,6 +2744,7 @@ class BatchProcessDialog(AppDialog):
         _ACTIVE_PROBES.add(probe)
         probe.done.connect(self._on_probe_done)
         probe.finished.connect(lambda p=probe: _ACTIVE_PROBES.discard(p))
+        probe.finished.connect(probe.deleteLater)
         self._probe = probe
         probe.start()
 
@@ -2844,6 +2845,7 @@ class BatchProcessDialog(AppDialog):
 
         executor = BatchExecutor(
             self._jobs, self._build_spec(), failure=self._settings.failure,
+            conflict=self._settings.conflict,
         )
         self._worker = BatchWorker(executor, self)
         self._worker.job_started.connect(self._on_job_started)
@@ -3067,7 +3069,7 @@ class BatchProcessDialog(AppDialog):
         try:
             Path(path).write_text(
                 batch.batch_file_text(commands),
-                encoding="gbk", errors="replace",
+                encoding="utf-8", newline="",
             )
         except OSError as exc:
             message_box(self, "critical", self._tr("batch.title"), str(exc))

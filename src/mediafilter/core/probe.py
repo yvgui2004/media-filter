@@ -112,20 +112,33 @@ def probe_file(
         raise ProbeError(f"ffprobe launch failed: {exc}") from exc
 
     deadline = time.monotonic() + timeout
-    while True:
-        # Do not use communicate(timeout=...) for polling on Windows: it starts
-        # reader threads that hold the pipe objects, and closing them after a
-        # cancel would wait for every child process to exit anyway.
-        if proc.poll() is not None:
-            stdout, stderr = proc.communicate()
-            break
-        if cancel_event is not None and cancel_event.is_set():
-            _kill(proc)
-            raise ProbeCancelled("scan cancelled") from None
-        if time.monotonic() >= deadline:
-            _kill(proc)
-            raise ProbeError("ffprobe timed out") from None
-        time.sleep(0.05)
+    stdout_buffer = bytearray()
+    stderr_buffer = bytearray()
+    readers = [
+        _start_byte_reader(proc.stdout, stdout_buffer),
+        _start_byte_reader(proc.stderr, stderr_buffer),
+    ]
+    stdout = stderr = b""
+    try:
+        while True:
+            if proc.poll() is not None:
+                proc.wait()
+                for reader in readers:
+                    reader.join()
+                readers.clear()
+                stdout = bytes(stdout_buffer)
+                stderr = bytes(stderr_buffer)
+                break
+            if cancel_event is not None and cancel_event.is_set():
+                _kill(proc)
+                raise ProbeCancelled("scan cancelled") from None
+            if time.monotonic() >= deadline:
+                _kill(proc)
+                raise ProbeError("ffprobe timed out") from None
+            time.sleep(0.05)
+    finally:
+        for reader in readers:
+            reader.join(timeout=0.1)
 
     if proc.returncode != 0:
         detail = stderr.decode("utf-8", errors="replace").strip()
@@ -134,23 +147,40 @@ def probe_file(
     return parse_probe_json(stdout.decode("utf-8", errors="replace"))
 
 
-def _kill(proc: subprocess.Popen) -> None:
-    """Kill ffprobe and stop waiting on its pipes immediately.
+def _start_byte_reader(stream, output: bytearray) -> threading.Thread:
+    """Continuously drain one pipe so a chatty ffprobe cannot deadlock."""
+    def pump():
+        if stream is None:
+            return
+        try:
+            while True:
+                chunk = stream.read1(65536)
+                if not chunk:
+                    break
+                output.extend(chunk)
+        except (OSError, ValueError):
+            pass
+        finally:
+            try:
+                stream.close()
+            except OSError:
+                pass
 
-    Closing our read ends matters on Windows: killing a launcher (or a shell
-    wrapper in tests) can leave a child holding the pipe open, and
-    communicate() would then wait for that child to exit anyway.
+    thread = threading.Thread(target=pump, daemon=True)
+    thread.start()
+    return thread
+
+
+def _kill(proc: subprocess.Popen) -> None:
+    """Kill ffprobe without blocking on a wrapper's inherited pipes.
+
+    Reader threads are daemonic and finish on EOF. A shell wrapper used by a
+    caller may leave a grandchild holding a pipe; that must not stall cancel.
     """
     try:
         proc.kill()
     except OSError:
         pass
-    for stream in (proc.stdout, proc.stderr):
-        if stream is not None:
-            try:
-                stream.close()
-            except OSError:
-                pass
     try:
         proc.wait(timeout=5)
     except subprocess.TimeoutExpired:

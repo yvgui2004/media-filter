@@ -323,6 +323,29 @@ def test_changing_remux_audio_updates_the_stream_strip(qt_app, dialog):
     assert strip._cells[1][1].text() == "移除"
 
 
+def test_save_bat_preserves_unicode_paths(qt_app, dialog, monkeypatch, tmp_path):
+    target = tmp_path / "unicode.bat"
+    monkeypatch.setattr(
+        dialog, "_all_commands",
+        lambda: ['ffmpeg -i "D:/媒体/🚀.mp4" "D:/输出/🚀.mp4"'],
+    )
+    monkeypatch.setattr(
+        "mediafilter.ui.widgets.batch_process.QFileDialog.getSaveFileName",
+        lambda *_args, **_kwargs: (str(target), "Batch (*.bat)"),
+    )
+    monkeypatch.setattr(
+        "mediafilter.ui.widgets.batch_process.message_box",
+        lambda *_args, **_kwargs: None,
+    )
+
+    dialog._save_bat()
+
+    text = target.read_bytes().decode("utf-8")
+    assert "chcp 65001 >nul\r\n" in text
+    assert "D:/媒体/🚀.mp4" in text
+    assert "D:/输出/🚀.mp4" in text
+
+
 def test_settings_round_trip():
     original = BatchSettings(
         task="remux", container="mkv", suffix="_x", advanced=True,

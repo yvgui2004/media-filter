@@ -12,11 +12,13 @@ is not installed.
 
 from __future__ import annotations
 
+import hashlib
 import math
 import logging
 import subprocess
 import sys
 import threading
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -224,6 +226,19 @@ def _nms_numpy(boxes, scores, iou_threshold):
     return keep
 
 
+def model_identity(path: str | Path) -> str:
+    """Stable cache identity for a model, including path, mtime and content."""
+    resolved = Path(path).resolve()
+    stat = resolved.stat()
+    digest = hashlib.sha256()
+    with resolved.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return (
+        f"{resolved}:{stat.st_size}:{stat.st_mtime_ns}:{digest.hexdigest()}"
+    )
+
+
 class Detector:
     """Thin wrapper over an ONNX Runtime session. Thread-safe for `run` calls."""
 
@@ -268,7 +283,7 @@ class Detector:
         self.input_name = self.session.get_inputs()[0].name
         self.conf = conf
         self.iou = iou
-        self.model_id = f"{model_path.name}:{model_path.stat().st_size}"
+        self.model_id = model_identity(model_path)
 
     def detect(self, frame_rgb: np.ndarray) -> list[Detection]:
         blob = frame_rgb.transpose(2, 0, 1)[None].astype(np.float32) / 255.0
@@ -284,7 +299,50 @@ def frame_timestamps(duration: float, count: int) -> list[float]:
     return [duration * (i + 1) / (count + 1) for i in range(count)]
 
 
-def extract_frame(ffmpeg: str, path: str | Path, timestamp: float, timeout: float = 20.0) -> np.ndarray | None:
+def run_ffmpeg_pipe(
+    command: list[str],
+    *,
+    timeout: float,
+    cancel_event: threading.Event | None,
+    startupinfo,
+) -> bytes | None:
+    """Run a direct FFmpeg child and continuously drain both output pipes."""
+    if cancel_event is not None and cancel_event.is_set():
+        return None
+    try:
+        proc = subprocess.Popen(
+            command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            stdin=subprocess.DEVNULL, startupinfo=startupinfo,
+        )
+    except OSError:
+        return None
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            stdout, _stderr = proc.communicate(timeout=0.1)
+            return stdout
+        except subprocess.TimeoutExpired:
+            expired = time.monotonic() >= deadline
+            cancelled = cancel_event is not None and cancel_event.is_set()
+            if not expired and not cancelled:
+                continue
+            try:
+                proc.kill()
+            except OSError:
+                pass
+            # FFmpeg is launched directly, without a shell, so killing it
+            # closes both pipes and lets communicate's reader threads finish.
+            proc.communicate()
+            return None
+
+
+def extract_frame(
+    ffmpeg: str,
+    path: str | Path,
+    timestamp: float,
+    timeout: float = 20.0,
+    cancel_event: threading.Event | None = None,
+) -> np.ndarray | None:
     """Grab one frame as 640x640 RGB through an ffmpeg pipe (no temp files)."""
     if np is None:
         return None
@@ -300,13 +358,12 @@ def extract_frame(ffmpeg: str, path: str | Path, timestamp: float, timeout: floa
     if hasattr(subprocess, "STARTUPINFO"):   # Windows: no console flash per frame
         startupinfo = subprocess.STARTUPINFO()
         startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-    try:
-        proc = subprocess.run(cmd, capture_output=True, timeout=timeout, startupinfo=startupinfo)
-    except (OSError, subprocess.TimeoutExpired):
+    data = run_ffmpeg_pipe(
+        cmd, timeout=timeout, cancel_event=cancel_event, startupinfo=startupinfo
+    )
+    if data is None or len(data) != RAW_FRAME_BYTES:
         return None
-    if len(proc.stdout) != RAW_FRAME_BYTES:
-        return None
-    return np.frombuffer(proc.stdout, dtype=np.uint8).reshape(INPUT_SIZE, INPUT_SIZE, 3)
+    return np.frombuffer(data, dtype=np.uint8).reshape(INPUT_SIZE, INPUT_SIZE, 3)
 
 
 def aggregate_tags(votes: dict[str, int], frames: int) -> list[str]:
@@ -335,7 +392,7 @@ def tag_media(
     for ts in frame_timestamps(duration, sample_count):
         if cancel_event is not None and cancel_event.is_set():
             break
-        frame = extract_frame(ffmpeg, path, ts)
+        frame = extract_frame(ffmpeg, path, ts, cancel_event=cancel_event)
         if frame is not None:
             frames.append(frame)
     if not frames:

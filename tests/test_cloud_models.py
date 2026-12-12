@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import http.server
 import struct
+import threading
+import time
 
 import pytest
 
@@ -133,6 +136,126 @@ def test_probe_vision_does_not_call_wrong_answer_text_only(monkeypatch):
         "https://api.example.com/v1", "key", "uncertain-model"
     )
     assert result.capability == cloud_models.UNKNOWN
+
+
+def test_request_json_rejects_redirect_without_forwarding_api_key():
+    redirected_auth: list[str | None] = []
+
+    class QuietHandler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args) -> None:
+            pass
+
+    class TargetHandler(QuietHandler):
+        def do_GET(self):
+            redirected_auth.append(self.headers.get("Authorization"))
+            body = b'{"data": []}'
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    target = http.server.HTTPServer(("127.0.0.1", 0), TargetHandler)
+
+    class RedirectHandler(QuietHandler):
+        def do_GET(self):
+            self.send_response(302)
+            self.send_header(
+                "Location", f"http://127.0.0.1:{target.server_port}/models"
+            )
+            self.end_headers()
+
+    source = http.server.HTTPServer(("127.0.0.1", 0), RedirectHandler)
+    servers = [source, target]
+    threads = [
+        threading.Thread(target=server.serve_forever, daemon=True)
+        for server in servers
+    ]
+    for thread in threads:
+        thread.start()
+    try:
+        with pytest.raises(cloud_models.CloudModelError) as caught:
+            cloud_models._request_json(
+                f"http://127.0.0.1:{source.server_port}/models", "sk-redirect-secret"
+            )
+        assert caught.value.status == 302
+        assert redirected_auth == []
+    finally:
+        for server in servers:
+            server.shutdown()
+            server.server_close()
+        for thread in threads:
+            thread.join(timeout=2)
+
+
+@pytest.mark.parametrize("status", [200, 500])
+def test_request_json_enforces_deadline_while_reading_response(status):
+    class SlowHandler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args) -> None:
+            pass
+
+        def do_GET(self):
+            self.send_response(status)
+            self.send_header("Content-Length", "100000")
+            self.end_headers()
+            try:
+                for _ in range(40):
+                    self.wfile.write(b" ")
+                    self.wfile.flush()
+                    time.sleep(0.05)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), SlowHandler)
+    server.daemon_threads = True
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        started = time.monotonic()
+        with pytest.raises(cloud_models.CloudModelError) as caught:
+            cloud_models._request_json(
+                f"http://127.0.0.1:{server.server_port}/models", "", timeout=0.2
+            )
+        assert time.monotonic() - started < 1.0
+        if status == 200:
+            assert "超时" in str(caught.value)
+        else:
+            assert caught.value.status == 500
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
+
+
+def test_request_json_rejects_oversized_response():
+    class LargeHandler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args) -> None:
+            pass
+
+        def do_GET(self):
+            body = b" " * (cloud_models.MAX_RESPONSE_BYTES + 1)
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            try:
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), LargeHandler)
+    server.daemon_threads = True
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        with pytest.raises(cloud_models.CloudModelError) as caught:
+            cloud_models._request_json(
+                f"http://127.0.0.1:{server.server_port}/models", ""
+            )
+        assert "过大" in str(caught.value)
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
 
 
 def test_config_roundtrip_keeps_cloud_fields(tmp_path):

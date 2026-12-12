@@ -210,6 +210,13 @@ def main() -> int:
     parser.add_argument("--no-zip", action="store_true", help="assemble the folder only")
     args = parser.parse_args()
 
+    model = ROOT / "models" / "yolov8n_fp32.onnx"
+    if not model.is_file():
+        raise SystemExit(
+            f"Local AI model not found: {model}. "
+            "Formal portable builds require the bundled YOLOv8n model."
+        )
+
     version = project_version()
     if not args.skip_build:
         run_pyinstaller()

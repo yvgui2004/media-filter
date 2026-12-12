@@ -93,6 +93,7 @@ _COLUMN_WIDTHS = {
 }
 
 _RESIZE_BORDER = 6
+_CLOSE_WAIT_MS = 200
 
 logger = logging.getLogger(__name__)
 
@@ -364,6 +365,7 @@ class MainWindow(QMainWindow):
         self._config = config
         self._worker: ScanWorker | None = None
         self._tag_worker: TagWorker | None = None
+        self._close_pending = False
         self._ffprobe_path = find_ffprobe()
         self._ffmpeg_path = find_ffmpeg(self._ffprobe_path)
         self._filter_formats: list[str] = []   # extensions currently selectable
@@ -1262,19 +1264,21 @@ class MainWindow(QMainWindow):
         self._stop_btn.setEnabled(False)
         self._worker = None
 
-    def _on_scan_done(self, records: list) -> None:
+    def _on_scan_done(self, records: list, walk_errors: list) -> None:
         self._has_scanned = True
         self._finish_scan()
         self._model.set_records(records)
         self._populate_filter_formats(records)
         self._rebuild_tag_combo()
         self._apply_sort()
-        errors = sum(1 for r in records if r.error)
+        errors = sum(1 for r in records if r.error) + len(walk_errors)
+        for message in walk_errors:
+            logger.warning("scan directory error: %s", message)
         logger.info("scan finished: files=%d errors=%d", len(records), errors)
         self._set_status(self._tr("status.done", files=len(records), errors=errors))
         self._sync_empty_state()
 
-    def _on_scan_aborted(self, records: list) -> None:
+    def _on_scan_aborted(self, records: list, walk_errors: list) -> None:
         self._has_scanned = bool(records)
         self._finish_scan()
         if records:
@@ -1283,7 +1287,12 @@ class MainWindow(QMainWindow):
             self._rebuild_tag_combo()
             self._apply_sort()
         self._set_status(self._tr("status.cancelled"))
-        logger.info("scan cancelled: partial=%d", len(records))
+        for message in walk_errors:
+            logger.warning("scan directory error: %s", message)
+        logger.info(
+            "scan cancelled: partial=%d directory_errors=%d",
+            len(records), len(walk_errors),
+        )
         self._sync_empty_state()
 
     def _on_scan_failed(self, message: str) -> None:
@@ -2090,8 +2099,28 @@ class MainWindow(QMainWindow):
     # -- shutdown --------------------------------------------------------
 
     def closeEvent(self, event) -> None:
-        self._stop_worker(self._worker, "scan")
-        self._stop_worker(self._tag_worker, "tagging")
+        workers = (
+            (self._worker, "scan"),
+            (self._tag_worker, "tagging"),
+        )
+        for worker, label in workers:
+            if worker is not None and worker.isRunning():
+                self._close_pending = True
+                self._stop_worker(worker, label)
+                worker.finished.connect(
+                    self._on_close_worker_finished,
+                    Qt.ConnectionType.UniqueConnection,
+                )
+        if self._close_pending and any(
+            worker is not None and worker.isRunning() for worker, _label in workers
+        ):
+            # Never destroy a running QThread and never freeze the UI waiting
+            # for a native call that may not return. The finished signal will
+            # queue another close once every worker has actually stopped.
+            event.ignore()
+            return
+
+        self._close_pending = False
         g = self.normalGeometry() if self.isMaximized() else self.geometry()
         if g.width() > 200 and g.height() > 200:
             self._config.window_geometry = f"{g.x()},{g.y()},{g.width()},{g.height()}"
@@ -2099,23 +2128,32 @@ class MainWindow(QMainWindow):
         self._config.save()
         super().closeEvent(event)
 
-    @staticmethod
-    def _stop_worker(worker, label: str) -> None:
-        """Cancel a running scan/tag thread and make sure it is gone.
+    def _on_close_worker_finished(self) -> None:
+        if not self._close_pending:
+            return
+        if any(
+            worker is not None and worker.isRunning()
+            for worker in (self._worker, self._tag_worker)
+        ):
+            return
+        self._close_pending = False
+        QTimer.singleShot(0, self.close)
 
-        QThread objects are owned by the window. Closing while one is still
-        running makes Qt abort with "Destroyed while thread is still running",
-        so fall back to terminate() when a cooperative cancel does not finish
-        in time (ffprobe can sit on a 120 s timeout).
+    @staticmethod
+    def _stop_worker(worker, label: str) -> bool:
+        """Cooperatively cancel and bound the close-event wait.
+
+        A worker that is stuck in native code stays alive and keeps the window
+        alive too; forcibly terminating it could strand FFmpeg children,
+        inference pools and Python locks.
         """
         if worker is None or not worker.isRunning():
-            return
+            return True
         worker.cancel()
-        if worker.wait(1500):
-            return
-        logger.warning("%s worker did not stop in 1.5 s; terminating", label)
-        worker.terminate()
-        worker.wait(3000)
+        finished = worker.wait(_CLOSE_WAIT_MS)
+        if not finished:
+            logger.info("%s worker is still stopping; close will resume later", label)
+        return finished
 
 
 def _theme_key(mode: str) -> str:

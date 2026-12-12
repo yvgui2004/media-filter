@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .cloud_models import CloudModelError, chat_completion, normalize_base_url
-from .tagger import TagResult, aggregate_tags, frame_timestamps
+from .tagger import TagResult, aggregate_tags, frame_timestamps, run_ffmpeg_pipe
 
 JPEG_MAX_SIDE = 768
 JPEG_QUALITY = 3                 # ffmpeg -q:v, 2 (best) .. 31 (worst)
@@ -37,7 +37,8 @@ class CloudTagConfig:
 
 def cloud_model_id(mode: str, base_url: str, model: str, labels: list[str]) -> str:
     """Cache identity: mode + endpoint + model + the exact label set."""
-    digest = hashlib.sha1("|".join(labels).encode("utf-8")).hexdigest()[:10]
+    encoded = json.dumps(labels, ensure_ascii=False, separators=(",", ":"))
+    digest = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
     base = normalize_base_url(base_url)
     return f"cloud:{mode}:{base}:{model}:{digest}"
 
@@ -48,6 +49,7 @@ def extract_jpeg(
     timestamp: float,
     max_side: int = JPEG_MAX_SIDE,
     timeout: float = 20.0,
+    cancel_event: threading.Event | None = None,
 ) -> bytes | None:
     """One frame as JPEG bytes; aspect preserved, never upscaled."""
     vf = (
@@ -63,12 +65,10 @@ def extract_jpeg(
     if hasattr(subprocess, "STARTUPINFO"):   # Windows: no console flash per frame
         startupinfo = subprocess.STARTUPINFO()
         startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-    try:
-        proc = subprocess.run(cmd, capture_output=True, timeout=timeout, startupinfo=startupinfo)
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    data = proc.stdout
-    if not data.startswith(b"\xff\xd8"):
+    data = run_ffmpeg_pipe(
+        cmd, timeout=timeout, cancel_event=cancel_event, startupinfo=startupinfo
+    )
+    if data is None or not data.startswith(b"\xff\xd8"):
         return None
     return data
 
@@ -190,7 +190,7 @@ def cloud_tag_video(
     for stamp in stamps:
         if cancel_event is not None and cancel_event.is_set():
             break
-        jpeg = extract_jpeg(ffmpeg, path, stamp)
+        jpeg = extract_jpeg(ffmpeg, path, stamp, cancel_event=cancel_event)
         if jpeg is None:
             errors.append("抽帧失败")
             continue

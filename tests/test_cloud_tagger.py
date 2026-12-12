@@ -104,6 +104,11 @@ def test_cloud_model_id_changes_with_mode_endpoint_and_labels():
     assert base != cloud_model_id("hybrid", CONFIG.base_url, CONFIG.model, ALLOWED)
     assert base != cloud_model_id("cloud", "https://other.test/v1", CONFIG.model, ALLOWED)
     assert base != cloud_model_id("cloud", CONFIG.base_url, CONFIG.model, ["人物"])
+    assert cloud_model_id(
+        "cloud", CONFIG.base_url, CONFIG.model, ["a|b", "c"]
+    ) != cloud_model_id(
+        "cloud", CONFIG.base_url, CONFIG.model, ["a", "b|c"]
+    )
 
 
 def _record():

@@ -1,6 +1,10 @@
 # numpy comes from the optional [ai] extra; skip type checking the import so a
 # scan-only environment can still run pyright.
 # pyright: reportMissingImports=false
+import sys
+import threading
+import time
+
 import numpy as np
 
 from mediafilter.core.tagger import (
@@ -13,6 +17,27 @@ from mediafilter.core.tagger import (
     tally_detections,
 )
 from mediafilter.core.vocabulary import ALL_TAG_IDS
+
+
+def test_ffmpeg_pipe_cancel_kills_process_quickly():
+    from mediafilter.core import tagger
+
+    cancel = threading.Event()
+    timer = threading.Timer(0.2, cancel.set)
+    timer.start()
+    started = time.monotonic()
+    try:
+        output = tagger.run_ffmpeg_pipe(
+            [sys.executable, "-I", "-c", "import time; time.sleep(30)"],
+            timeout=20.0,
+            cancel_event=cancel,
+            startupinfo=None,
+        )
+    finally:
+        timer.cancel()
+
+    assert output is None
+    assert time.monotonic() - started < 2.0
 
 
 def test_frame_timestamps_evenly_spaced_inside_duration():

@@ -146,14 +146,14 @@ Quality tiers are **高品质 / 均衡 / 省空间** (high / balanced / small); 
 
 - Output goes to the **same folder** or a **chosen folder**; each task has its own suffix (`_converted`, `_compressed`, `_out`). / 输出可以放**同目录**或**指定文件夹**；每个任务有自己的默认后缀（`_converted`、`_compressed`、`_out`）。
 - Name collisions can **add a number**, **skip existing files** or **overwrite with confirmation**. / 重名处理可选 **自动加序号**、**跳过已存在** 或 **覆盖（需确认）**。
-- Files are written to a temporary `.part` file and atomically replaced on success. **An input file is never written to**, even in overwrite mode. / 先写临时 `.part` 文件，成功后原子替换；**任何情况下都不会写入源文件**，覆盖模式也一样。
+- Files are written to a temporary `.part` file and published atomically. Overwrite replaces the target; number and skip never replace a file that appears while processing. Duplicate targets within an overwrite batch are numbered apart. **An input file is never written to.** / 先写临时 `.part` 文件，成功后原子发布；覆盖模式会替换目标，自动加序号和跳过模式不会覆盖处理期间新出现的文件，同一覆盖批次内的重名目标也会自动编号区分。**任何情况下都不会写入源文件**。
 - Advanced options: audio (**smart copy / copy / AAC 128k / Opus 128k / remove**), subtitles (**smart keep / remove**), target container, encoder preset, failure strategy (**continue / stop**), hardware fallback, and keeping chapters and metadata. / 高级选项：音频（**智能复制 / 复制原音轨 / 转 AAC 128k / 转 Opus 128k / 移除**）、字幕（**智能保留 / 移除**）、目标容器、编码器预设、失败策略（**继续下一个 / 停止**）、硬件回退，以及保留章节与元数据。
 - Custom mode executes the template **verbatim** — the app does not append audio, subtitle or metadata flags. Preview it and try a small batch first. / 自定义模式**按模板原样执行**，App 不会追加音频、字幕或元数据参数；先预览、先小批量试跑。
 
 ### Preview, progress and results / 预览、进度与结果
 
-The dialog shows the exact FFmpeg command for every file and lets you copy it or save all commands as a `.bat`. While running it shows an overall progress bar plus the current file, supports cancel (it stops after the current file), and ends with a summary: succeeded / failed / skipped, total time, size saved, the failure list (copyable) and a button to open the output folder.
-对话框会显示每个文件的实际 FFmpeg 命令，可复制，也可把全部命令存成 `.bat`。执行时显示总进度和当前文件，支持取消（当前文件结束后停止）；结束后汇总成功 / 失败 / 跳过、总耗时、体积变化、可复制的失败清单，以及打开输出目录的按钮。
+The dialog shows the exact FFmpeg command for every file and lets you copy it or save all commands as a UTF-8 `.bat` (with `chcp 65001` and delayed expansion disabled, so Unicode paths are preserved). While running it shows an overall progress bar plus the current file, supports cancel (it stops after the current file), and ends with a summary: succeeded / failed / skipped, total time, size saved, the failure list (copyable) and a button to open the output folder.
+对话框会显示每个文件的实际 FFmpeg 命令，可复制，也可把全部命令存成 UTF-8 `.bat`（含 `chcp 65001` 并禁用延迟扩展，保留 Unicode 路径）。执行时显示总进度和当前文件，支持取消（当前文件结束后停止）；结束后汇总成功 / 失败 / 跳过、总耗时、体积变化、可复制的失败清单，以及打开输出目录的按钮。
 
 A complete FFmpeg build is required. Hardware encoding needs an FFmpeg build with NVENC / AMF and a current GPU driver; otherwise use CPU or leave the encoder on **Auto**.
 需要完整的 FFmpeg。硬件编码要求 FFmpeg 带 NVENC / AMF，并且显卡驱动较新；不满足时选 CPU，或把编码器留在 **自动**。
@@ -264,6 +264,8 @@ Or double-click `run.bat` after step 4. Pass a folder to scan it right away: `.v
 
 ### Build the portable release / 打包便携版（可选）
 
+A formal portable build requires `models/yolov8n_fp32.onnx`; the build stops before PyInstaller if it is missing. / 正式便携包必须包含 `models/yolov8n_fp32.onnx`，缺失时会在 PyInstaller 运行前直接失败。
+
 ```powershell
 .venv\Scripts\python.exe -m pip install pyinstaller
 $env:MEDIAFILTER_FFMPEG_DIR = "C:\ffmpeg\bin"   # a folder with ffmpeg.exe + ffprobe.exe
@@ -282,7 +284,7 @@ Official releases are built by CI, not by hand: bump the version in `pyproject.t
 .venv\Scripts\python.exe -m pyright
 ```
 
-234 pytest cases run headless (`QT_QPA_PLATFORM=offscreen`), and pyright reports zero errors against `pyrightconfig.json`. Both steps also run on GitHub Actions for every push and pull request. / 共 234 个用例，可在无显示器环境运行；pyright 按仓库内的 `pyrightconfig.json` 检查，0 错误。两步都已接入 GitHub Actions。
+253 pytest cases run headless (`QT_QPA_PLATFORM=offscreen`), and pyright reports zero errors against `pyrightconfig.json`. Both steps also run on GitHub Actions for every push and pull request. / 共 253 个用例，可在无显示器环境运行；pyright 按仓库内的 `pyrightconfig.json` 检查，0 错误。两步都已接入 GitHub Actions。
 
 ## How to use / 如何使用
 
@@ -306,11 +308,11 @@ Full guide: [使用文档.md](使用文档.md) · Changes: [CHANGELOG.md](CHANGE
 
 **English**
 
-Python 3.10+ with a PySide6 / Qt6 desktop shell (Fusion plus token-driven QSS themes and a model/view table). Scanning calls `ffprobe` from a cancellable thread pool; FFmpeg work is built as plain data in `core/batch.py` (encoder specs, output planning, collision handling) and executed by `core/batch_exec.py`, kept apart from the UI. AI tagging is an optional extra: frames are piped from `ffmpeg` into ONNX Runtime with a YOLOv8n model, using the DirectML provider on the GPU and falling back to CPU; cloud modes work with any OpenAI-compatible `/v1/models` endpoint. Config is JSON; the API key is encrypted with Windows DPAPI; a rotating log is written next to the config for support. 234 pytest cases and a pyright pass cover the core logic.
+Python 3.10+ with a PySide6 / Qt6 desktop shell (Fusion plus token-driven QSS themes and a model/view table). Scanning calls `ffprobe` from a cancellable thread pool; FFmpeg work is built as plain data in `core/batch.py` (encoder specs, output planning, collision handling) and executed by `core/batch_exec.py`, kept apart from the UI. AI tagging is an optional extra: frames are piped from `ffmpeg` into ONNX Runtime with a YOLOv8n model, using the DirectML provider on the GPU and falling back to CPU; cloud modes work with any OpenAI-compatible `/v1/models` endpoint. Config is JSON; the API key is encrypted with Windows DPAPI; a rotating log is written next to the config for support. 253 pytest cases and a pyright pass cover the core logic.
 
 **中文**
 
-Python 3.10+，界面为 PySide6 / Qt6（Fusion + token 驱动的 QSS 主题、model/view 表格）。扫描在可取消的线程池里调用 `ffprobe`；FFmpeg 相关逻辑在 `core/batch.py` 里以纯数据构建（编码器规格、输出规划、重名处理），由 `core/batch_exec.py` 执行，和界面解耦。AI 识别是可选依赖：`ffmpeg` 管道抽帧，ONNX Runtime 跑 YOLOv8n，优先用 DirectML 走显卡、失败回退 CPU；抽帧强度在本地和云端共用一套帧数策略。云端模式兼容任意 OpenAI 格式的 `/v1/models` 接口。配置是 JSON，API Key 用 Windows DPAPI 加密，配置旁边写循环日志便于排查问题。234 个 pytest 用例与 pyright 检查覆盖核心逻辑。
+Python 3.10+，界面为 PySide6 / Qt6（Fusion + token 驱动的 QSS 主题、model/view 表格）。扫描在可取消的线程池里调用 `ffprobe`；FFmpeg 相关逻辑在 `core/batch.py` 里以纯数据构建（编码器规格、输出规划、重名处理），由 `core/batch_exec.py` 执行，和界面解耦。AI 识别是可选依赖：`ffmpeg` 管道抽帧，ONNX Runtime 跑 YOLOv8n，优先用 DirectML 走显卡、失败回退 CPU；抽帧强度在本地和云端共用一套帧数策略。云端模式兼容任意 OpenAI 格式的 `/v1/models` 接口。配置是 JSON，API Key 用 Windows DPAPI 加密，配置旁边写循环日志便于排查问题。253 个 pytest 用例与 pyright 检查覆盖核心逻辑。
 
 ## License / 许可
 

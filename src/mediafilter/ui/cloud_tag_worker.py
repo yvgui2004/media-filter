@@ -21,7 +21,7 @@ from ..core.cloud_tagger import (
 from ..core.color_tags import COLOR_PALETTE_VERSION
 from ..core.sampling import normalize_policy, sample_count
 from ..core.tag_cache import TagCache, cache_key
-from ..core.tagger import Detector, TagResult, tag_media
+from ..core.tagger import Detector, TagResult, model_identity, tag_media
 
 
 class CloudTagWorker(QThread):
@@ -77,7 +77,7 @@ class CloudTagWorker(QThread):
                 self._config.model, self._config.labels,
             )
             if self._local_model is not None:
-                model_id += f"|{self._local_model.name}:{self._local_model.stat().st_size}"
+                model_id += f"|{model_identity(self._local_model)}"
             if self._policy is not None:
                 model_id += f"|frames:{self._policy}"
             if self._enabled is not None:

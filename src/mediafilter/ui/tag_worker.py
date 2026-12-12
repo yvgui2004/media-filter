@@ -11,7 +11,7 @@ from PySide6.QtCore import QThread, Signal
 from ..core.color_tags import COLOR_PALETTE_VERSION
 from ..core.sampling import normalize_policy, sample_count
 from ..core.tag_cache import TagCache, cache_key
-from ..core.tagger import Detector, TagResult, tag_media
+from ..core.tagger import Detector, TagResult, model_identity, tag_media
 
 
 class TagWorker(QThread):
@@ -50,7 +50,7 @@ class TagWorker(QThread):
         try:
             if not self._model_path.is_file():
                 raise FileNotFoundError(f"model not found: {self._model_path}")
-            model_id = f"{self._model_path.name}:{self._model_path.stat().st_size}"
+            model_id = model_identity(self._model_path)
             if self._policy is not None:
                 model_id += f"|frames:{self._policy}"
             if self._enabled is not None:

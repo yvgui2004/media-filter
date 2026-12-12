@@ -17,7 +17,7 @@ from .ui.dialog_base import DialogChromeFilter, set_dialog_tokens
 from .ui.icons import brand_icon
 from .ui.main_window import MainWindow
 from .ui.theme import apply_theme
-from .ui.widgets.settings_dialog import wait_for_active_workers
+from .ui.widgets.settings_dialog import shutdown_active_workers
 
 LOCALE_DIR = Path(__file__).parent / "i18n" / "locales"
 
@@ -61,7 +61,7 @@ def run(folder: str | None = None) -> int:
     window.show()
     if folder:
         QTimer.singleShot(0, lambda: window.start_scan(folder))
-    app.aboutToQuit.connect(wait_for_active_workers)
+    app.aboutToQuit.connect(shutdown_active_workers)
     return app.exec()
 
 

@@ -427,21 +427,35 @@ def build_command(
     return args
 
 
+def _display_arg(value: str) -> str:
+    """Quote for cmd.exe as well as CreateProcess, not just for whitespace."""
+    if not value:
+        return '""'
+    if any(char in value for char in ' \t"&|<>^()!%'):
+        return f'"{value}"'
+    return value
+
+
 def display_command(command: Command) -> str:
     """A copy-pasteable Windows command line for the preview pane."""
     if isinstance(command, str):
         return command
-    return subprocess.list2cmdline(command)
+    return " ".join(_display_arg(value) for value in command)
 
 
 def batch_file_text(commands: Sequence[Command], *, pause: bool = True) -> str:
-    """Body of a double-clickable .bat file (CRLF line endings).
+    """Body of a UTF-8, double-clickable .bat file (CRLF line endings).
 
-    Paths are quoted by :func:`display_command`; ``%`` is the only character
-    cmd.exe still expands inside quotes, so it is doubled here.
+    cmd.exe still expands ``%`` inside quotes, so percent signs are doubled.
+    Delayed expansion is disabled before any user-derived path is executed.
     """
     lines = [display_command(c).replace("%", "%%") for c in commands]
-    body = "@echo off\r\n" + "\r\n".join(lines) + "\r\n"
+    body = (
+        "@echo off\r\n"
+        "chcp 65001 >nul\r\n"
+        "setlocal DisableDelayedExpansion\r\n"
+        + "\r\n".join(lines) + "\r\n"
+    )
     return body + ("pause\r\n" if pause else "")
 
 
@@ -556,9 +570,16 @@ def plan_outputs(
         if conflict == "overwrite":
             if _key(candidate) in inputs:
                 plans.append(OutputTarget(source, candidate, True, "input"))
-            else:
-                plans.append(OutputTarget(source, candidate))
-                reserved.add(_key(candidate))
+                continue
+            # Existing disk files may be replaced, but two jobs in this batch
+            # must never silently replace each other's output.
+            chosen = candidate
+            counter = 1
+            while _key(chosen) in reserved:
+                counter += 1
+                chosen = target_folder / f"{stem} ({counter}).{ext}"
+            plans.append(OutputTarget(source, chosen))
+            reserved.add(_key(chosen))
             continue
 
         if conflict == "skip":
@@ -590,9 +611,19 @@ def temp_output_path(target: str | Path) -> Path:
     return path.with_name(f".{path.stem}.{stamp}.part{path.suffix}")
 
 
-def publish_temp(temp: str | Path, target: str | Path) -> None:
-    """Atomically move a finished temp file over its final name."""
-    os.replace(str(temp), str(target))
+def publish_temp(temp: str | Path, target: str | Path, *, overwrite: bool = True) -> None:
+    """Atomically publish a finished sibling temp file.
+
+    Windows rename is no-clobber; POSIX uses a same-filesystem hard link to get
+    the same guarantee. The temp and target are always in one directory.
+    """
+    if overwrite:
+        os.replace(str(temp), str(target))
+    elif os.name == "nt":
+        os.rename(str(temp), str(target))
+    else:
+        os.link(str(temp), str(target))
+        os.unlink(str(temp))
 
 
 def discard_temp(temp: str | Path) -> None:

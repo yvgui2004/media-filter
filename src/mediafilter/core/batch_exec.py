@@ -173,10 +173,12 @@ class BatchExecutor:
         spec: BuildSpec,
         *,
         failure: str = "continue",
+        conflict: str = "overwrite",
     ):
         self._jobs = list(jobs)
         self._spec = spec
         self._failure = failure if failure in batch.FAILURE_MODES else "continue"
+        self._conflict = conflict if conflict in batch.CONFLICT_MODES else "number"
         self._cancel = threading.Event()
         self._proc: subprocess.Popen | None = None
         self._summary = BatchSummary()
@@ -296,18 +298,40 @@ class BatchExecutor:
                 message="no output written", log_tail=tail, fallback=used_fallback,
             )
 
+        published = job.target
         try:
-            batch.publish_temp(temp, job.target)
+            if self._conflict == "number":
+                counter = 1
+                while True:
+                    try:
+                        batch.publish_temp(temp, published, overwrite=False)
+                        break
+                    except FileExistsError:
+                        counter += 1
+                        published = job.target.with_name(
+                            f"{job.target.stem} ({counter}){job.target.suffix}"
+                        )
+            elif self._conflict == "skip":
+                try:
+                    batch.publish_temp(temp, published, overwrite=False)
+                except FileExistsError:
+                    batch.discard_temp(temp)
+                    return JobResult(
+                        job.source, published, "skipped", message="exists",
+                        log_tail=tail, fallback=used_fallback,
+                    )
+            else:
+                batch.publish_temp(temp, published)
         except OSError as exc:
             batch.discard_temp(temp)
             return JobResult(
-                job.source, job.target, "failed", str(exc),
+                job.source, published, "failed", str(exc),
                 log_tail=tail, fallback=used_fallback,
             )
 
         return JobResult(
-            job.source, job.target, "ok",
-            output_bytes=_file_size(job.target),
+            job.source, published, "ok",
+            output_bytes=_file_size(published),
             fallback=used_fallback, log_tail=tail,
         )
 

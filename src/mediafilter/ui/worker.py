@@ -13,8 +13,8 @@ from ..core.scanner import scan_files
 
 class ScanWorker(QThread):
     progress = Signal(int, int)
-    done = Signal(list)      # list[FileRecord]
-    aborted = Signal(list)   # partial list[FileRecord]
+    done = Signal(list, list)      # records, directory error messages
+    aborted = Signal(list, list)   # partial records, directory error messages
     failed = Signal(str)
 
     def __init__(self, folder: str, ffprobe_path: str | None, max_workers: int,
@@ -31,7 +31,15 @@ class ScanWorker(QThread):
 
     def run(self) -> None:
         try:
-            files = scan_files(self._folder, self._extensions)
+            walk_errors: list[str] = []
+            files = scan_files(
+                self._folder, self._extensions,
+                cancel_event=self._cancel,
+                on_error=lambda exc: walk_errors.append(str(exc)),
+            )
+            if self._cancel.is_set():
+                self.aborted.emit([], walk_errors)
+                return
             records, cancelled = scan_and_probe(
                 files,
                 self._ffprobe,
@@ -40,8 +48,8 @@ class ScanWorker(QThread):
                 cancel_event=self._cancel,
             )
             if cancelled:
-                self.aborted.emit(records)
+                self.aborted.emit(records, walk_errors)
             else:
-                self.done.emit(records)
+                self.done.emit(records, walk_errors)
         except Exception as exc:  # defensive: surface any unexpected failure
             self.failed.emit(f"{type(exc).__name__}: {exc}")

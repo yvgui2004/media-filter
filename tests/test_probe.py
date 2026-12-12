@@ -1,5 +1,6 @@
 import json
 import os
+import sys
 import threading
 import time
 
@@ -71,6 +72,27 @@ def test_portable_dirs_only_when_frozen(monkeypatch, tmp_path):
     dirs = probe._portable_dirs()
     assert tmp_path in dirs
     assert tmp_path / "ffmpeg" / "bin" in dirs
+
+
+@pytest.mark.skipif(os.name != "nt", reason="uses a .cmd wrapper")
+def test_probe_drains_output_larger_than_the_pipe(tmp_path):
+    payload = json.dumps({
+        "streams": [{
+            "codec_type": "video", "bit_rate": "2500000", "padding": "x" * 1_000_000,
+        }],
+        "format": {"duration": "12.5", "bit_rate": "2600000"},
+    })
+    script = tmp_path / "large_output.py"
+    script.write_text(f"import sys\nsys.stdout.write({payload!r})\n", encoding="utf-8")
+    wrapper = tmp_path / "large_output.cmd"
+    wrapper.write_text(
+        f'@echo off\r\n"{sys.executable}" -I "{script}" %*\r\n', encoding="ascii"
+    )
+
+    metadata = probe_file(str(wrapper), "x.mp4", timeout=2.0)
+
+    assert metadata.duration == 12.5
+    assert metadata.video_bitrate == 2_500_000
 
 
 @pytest.mark.skipif(os.name != "nt", reason="uses a .cmd wrapper")

@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import json
+import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -184,6 +187,52 @@ def test_batch_file_text_escapes_percent_and_uses_crlf():
     assert text.endswith("\r\n")
 
 
+def test_batch_file_text_quotes_cmd_metacharacters_and_disables_delayed_expansion():
+    source = r"D:\in\a&whoami&|<>^()!100%.mp4"
+    target = r"D:\out\a&whoami&.mp4"
+    text = batch.batch_file_text([
+        ["ffmpeg", "-i", source, target],
+    ], pause=False)
+
+    assert "setlocal DisableDelayedExpansion\r\n" in text
+    assert f'"{source.replace("%", "%%")}"' in text
+    assert f'"{target}"' in text
+
+
+@pytest.mark.skipif(os.name != "nt", reason="requires cmd.exe")
+def test_batch_file_round_trips_unicode_metacharacters_through_cmd(tmp_path: Path):
+    helper_dir = tmp_path / "辅助 目录"
+    helper_dir.mkdir()
+    helper = helper_dir / "echo argv.py"
+    helper.write_text(
+        "import json, sys\nprint(json.dumps(sys.argv[1:]))\n",
+        encoding="utf-8",
+    )
+    marker = tmp_path / "injected.txt"
+    source = f"D:/媒体/100%🚀&echo INJECTED>{marker}&.mp4"
+    target = "D:/输出/(final)!^|<>%.mp4"
+    script = tmp_path / "integration.bat"
+    script.write_text(
+        batch.batch_file_text(
+            [[sys.executable, str(helper), source, target]], pause=False
+        ),
+        encoding="utf-8",
+        newline="",
+    )
+
+    result = subprocess.run(
+        ["cmd.exe", "/d", "/c", str(script)],
+        cwd=tmp_path,
+        capture_output=True,
+        timeout=15,
+        env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+    )
+
+    assert result.returncode == 0, result.stderr.decode("utf-8", errors="replace")
+    assert json.loads(result.stdout.decode("utf-8")) == [source, target]
+    assert not marker.exists()
+
+
 # -- output planning -------------------------------------------------------
 
 
@@ -223,6 +272,24 @@ def test_plan_outputs_skip_policy_marks_existing(tmp_path: Path):
         [source], suffix="_out", extension="mp4", conflict="skip",
     )
     assert plans[0].skipped and plans[0].reason == "exists"
+
+
+def test_plan_outputs_overwrite_separates_batch_targets(tmp_path: Path):
+    first = tmp_path / "one" / "a.mkv"
+    second = tmp_path / "two" / "a.mkv"
+    first.parent.mkdir()
+    second.parent.mkdir()
+    first.write_bytes(b"one")
+    second.write_bytes(b"two")
+
+    plans = batch.plan_outputs(
+        [first, second], folder=tmp_path / "out", suffix="", extension="mp4",
+        conflict="overwrite",
+    )
+
+    assert plans[0].target != plans[1].target
+    assert plans[0].target.name == "a.mp4"
+    assert plans[1].target.name == "a (2).mp4"
 
 
 def test_plan_outputs_prevents_collisions_inside_the_batch(tmp_path: Path):

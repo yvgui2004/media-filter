@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Iterable
+import threading
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 VIDEO_EXTENSIONS = {
@@ -18,11 +19,18 @@ AUDIO_EXTENSIONS = {
 DEFAULT_EXTENSIONS = VIDEO_EXTENSIONS | AUDIO_EXTENSIONS
 
 
-def scan_files(folder: str | Path, extensions: Iterable[str] | None = None) -> list[Path]:
+def scan_files(
+    folder: str | Path,
+    extensions: Iterable[str] | None = None,
+    *,
+    cancel_event: threading.Event | None = None,
+    on_error: Callable[[OSError], None] | None = None,
+) -> list[Path]:
     """Recursively collect media files under *folder*.
 
-    Returns a list of absolute paths sorted by name (case-insensitive).
-    Hidden directories (dot-prefixed) are skipped.
+    Returns paths sorted by name (case-insensitive). Hidden directories are
+    skipped. Traversal can be cancelled between directories and large file
+    lists; directory read failures are forwarded to ``on_error``.
     """
     root = Path(folder)
     if not root.is_dir():
@@ -31,9 +39,13 @@ def scan_files(folder: str | Path, extensions: Iterable[str] | None = None) -> l
     wanted = {e.lower().lstrip(".") for e in (extensions or DEFAULT_EXTENSIONS)}
     results: list[Path] = []
 
-    for current, dirs, files in os.walk(root):
+    for current, dirs, files in os.walk(root, onerror=on_error):
+        if cancel_event is not None and cancel_event.is_set():
+            break
         dirs[:] = [d for d in dirs if not d.startswith(".")]
         for name in files:
+            if cancel_event is not None and cancel_event.is_set():
+                break
             ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
             if ext in wanted:
                 results.append(Path(current) / name)

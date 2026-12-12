@@ -1,11 +1,11 @@
 {
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Local-first AI video organizer for Windows: auto-tag clips with YOLOv8, filter by content, batch FFmpeg.",
   "homepage": "https://github.com/yvgui2004/media-filter",
   "license": "MIT",
-  "url": "https://github.com/yvgui2004/media-filter/releases/download/v0.2.2/MediaFilter-0.2.2-win64.zip",
-  "hash": "5ff198d736f1cddea6d2149d20787a3c7d5a664855e868ae626ae06c9d8c7cce",
-  "extract_dir": "MediaFilter-0.2.2-win64",
+  "url": "https://github.com/yvgui2004/media-filter/releases/download/v0.2.3/MediaFilter-0.2.3-win64.zip",
+  "hash": "9852aab73eb56963ea63aaa618644ee31403f1290a8b343a9e6a5797bbe8e594",
+  "extract_dir": "MediaFilter-0.2.3-win64",
   "bin": "MediaFilter.exe",
   "shortcuts": [
     ["MediaFilter.exe", "Media Filter"]

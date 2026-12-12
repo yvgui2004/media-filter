@@ -9,8 +9,10 @@ key is ever logged; HTTP errors are reduced to a short status message.
 from __future__ import annotations
 
 import base64
+import http.client
 import json
 import struct
+import time
 import urllib.error
 import urllib.request
 import zlib
@@ -19,6 +21,8 @@ from dataclasses import dataclass, replace
 USER_AGENT = "MediaFilter/0.1"
 DEFAULT_TIMEOUT = 12.0
 PROBE_TIMEOUT = 45.0
+MAX_RESPONSE_BYTES = 4 * 1024 * 1024
+_RESPONSE_CHUNK_BYTES = 64 * 1024
 
 IMAGE = "image"
 TEXT = "text"
@@ -486,6 +490,13 @@ def _is_unsupported_image_error(exc: CloudModelError) -> bool:
     ))
 
 
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Never replay API credentials or image payloads to a redirect target."""
+
+    def redirect_request(self, *_args, **_kwargs):
+        return None
+
+
 def _request_json(
     url: str,
     api_key: str,
@@ -502,11 +513,13 @@ def _request_json(
         headers["Content-Type"] = "application/json"
         method = "POST"
     request = urllib.request.Request(url, data=data, headers=headers, method=method)
+    opener = urllib.request.build_opener(_NoRedirectHandler())
+    deadline = time.monotonic() + timeout
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            body = response.read()
+        with opener.open(request, timeout=timeout) as response:
+            body = _read_response(response, deadline)
     except urllib.error.HTTPError as exc:
-        detail = _http_error_text(exc)
+        detail = _http_error_text(exc, deadline)
         raise CloudModelError(
             f"HTTP {exc.code}" + (f"：{detail}" if detail else ""),
             status=exc.code,
@@ -516,16 +529,49 @@ def _request_json(
         raise CloudModelError(f"无法连接：{reason}") from exc
     except TimeoutError as exc:
         raise CloudModelError("请求超时") from exc
+    except (http.client.HTTPException, OSError) as exc:
+        raise CloudModelError(f"无法读取响应：{exc}") from exc
     try:
         return json.loads(body.decode("utf-8", errors="replace"))
     except json.JSONDecodeError as exc:
         raise CloudModelError("接口返回的不是 JSON") from exc
 
 
-def _http_error_text(exc: urllib.error.HTTPError) -> str:
+def _read_response(response, deadline: float) -> bytes:
+    """Read a bounded body while enforcing a deadline across trickled chunks."""
+    body = bytearray()
+    while len(body) <= MAX_RESPONSE_BYTES:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("response deadline exceeded")
+        try:
+            # urllib's timeout covers individual socket operations. Refresh it
+            # before every chunk so a peer sending one byte at a time cannot
+            # keep a settings worker alive forever.
+            response.fp.raw._sock.settimeout(max(0.001, remaining))
+        except AttributeError:
+            pass
+        # read1 performs at most one underlying socket read; BufferedReader.read
+        # may otherwise keep restarting the per-operation timeout until its
+        # requested byte count is full, defeating the overall deadline.
+        chunk = response.read1(min(
+            _RESPONSE_CHUNK_BYTES,
+            MAX_RESPONSE_BYTES + 1 - len(body),
+        ))
+        if not chunk:
+            break
+        body.extend(chunk)
+    if len(body) > MAX_RESPONSE_BYTES:
+        raise CloudModelError("接口响应过大")
+    return bytes(body)
+
+
+def _http_error_text(exc: urllib.error.HTTPError, deadline: float) -> str:
     try:
-        body = exc.read(4000).decode("utf-8", errors="replace")
-    except Exception:
+        body = _read_response(exc, deadline)[:4000].decode(
+            "utf-8", errors="replace"
+        )
+    except (CloudModelError, http.client.HTTPException, OSError, TimeoutError):
         return ""
     try:
         parsed = json.loads(body)

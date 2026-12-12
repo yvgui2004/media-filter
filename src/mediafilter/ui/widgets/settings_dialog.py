@@ -71,15 +71,17 @@ def _release_worker(worker: QThread) -> None:
     worker.deleteLater()
 
 
-def wait_for_active_workers(timeout_ms: int = 5000) -> None:
-    """Give in-flight model calls a chance to finish before app shutdown."""
-    deadline = time.monotonic() + timeout_ms / 1000
-    for worker in list(_ACTIVE_WORKERS):
-        remaining = int(max(0.0, deadline - time.monotonic()) * 1000)
-        if remaining <= 0:
-            break
+def shutdown_active_workers() -> None:
+    """Request asynchronous probe cleanup without blocking ``aboutToQuit``.
+
+    Settings workers already release themselves from ``finished``. Encoder
+    probes use the same lifecycle and suppress late UI results after ``stop``.
+    """
+    from .batch_process import _ACTIVE_PROBES
+
+    for worker in list(_ACTIVE_PROBES):
         try:
-            worker.wait(remaining)
+            worker.stop()
         except RuntimeError:
             continue
 

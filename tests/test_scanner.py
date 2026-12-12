@@ -1,3 +1,4 @@
+import threading
 from pathlib import Path
 
 from mediafilter.core.scanner import extension_of, scan_files
@@ -32,6 +33,40 @@ def test_scan_files_respects_extension_override(tmp_path: Path):
 
 def test_scan_files_missing_folder_returns_empty(tmp_path: Path):
     assert scan_files(tmp_path / "nope") == []
+
+
+def test_scan_files_stops_during_traversal(tmp_path: Path, monkeypatch):
+    cancel = threading.Event()
+    import mediafilter.core.scanner as scanner
+
+    def fake_walk(_root, onerror=None):
+        yield (str(tmp_path), [], ["first.mp4"])
+        cancel.set()
+        yield (str(tmp_path), [], ["second.mp4"])
+
+    monkeypatch.setattr(scanner.os, "walk", fake_walk)
+
+    found = scanner.scan_files(tmp_path, cancel_event=cancel)
+
+    assert [path.name for path in found] == ["first.mp4"]
+
+
+def test_scan_files_reports_directory_errors(tmp_path: Path, monkeypatch):
+    import mediafilter.core.scanner as scanner
+    reported = []
+
+    def fake_walk(_root, onerror=None):
+        assert onerror is not None
+        onerror(PermissionError(13, "denied", str(tmp_path / "blocked")))
+        yield (str(tmp_path), [], ["kept.mp4"])
+
+    monkeypatch.setattr(scanner.os, "walk", fake_walk)
+
+    found = scanner.scan_files(tmp_path, on_error=reported.append)
+
+    assert [path.name for path in found] == ["kept.mp4"]
+    assert len(reported) == 1
+    assert "blocked" in str(reported[0])
 
 
 def test_extension_of():

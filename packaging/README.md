@@ -37,6 +37,11 @@ The owner must have accepted the Microsoft CLA once (done for 0.1.1).
 
 ## Manual build / 手动打包
 
+A formal portable build requires `models/yolov8n_fp32.onnx`. The script stops
+before PyInstaller if that model is missing; it does not silently produce a
+package without local AI. / 正式便携包必须包含该模型，缺失时会在 PyInstaller
+运行前直接失败。
+
 ```powershell
 $env:MEDIAFILTER_FFMPEG_DIR = "C:\ffmpeg\bin"   # a shared (DLL) or static build
 .venv\Scripts\python.exe packaging\build.py
